@@ -1,6 +1,6 @@
 services:
   vnstat-dashboard:
-    image: ghcr.io/godmiracle/vnstat-dashboard:v0.1.0
+    image: ghcr.io/godmiracle/vnstat-dashboard:latest
     network_mode: host
     privileged: true
     environment:
