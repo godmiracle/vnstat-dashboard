@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { TrendingUp, Download, Upload, Activity } from 'lucide-react';
 import { toDateFromVnstat } from '../utils/timezone';
 import { formatBytes } from '../utils/format';
+import { downloadCSV } from '../utils/exportCSV';
 import { useLanguage } from '../utils/language';
 
 export function TrafficTable({ title, data, period, initialCount = 10 }) {
@@ -16,7 +17,7 @@ export function TrafficTable({ title, data, period, initialCount = 10 }) {
   };
   const time = row => toDateFromVnstat(row.date, row.time).toLocaleTimeString(locale, {hour:'2-digit', minute:'2-digit', hour12:false});
   return <section className="traffic-list">
-    <h3><TrendingUp className="h-5 w-5 text-blue-400" />{t(title)}</h3>
+    <div className="section-line"><h3><TrendingUp className="h-5 w-5 text-blue-400" />{t(title)}</h3><button className="csv-button" onClick={()=>downloadCSV(period+'-traffic.csv',[[t('Date'),t('Time'),t('Received'),t('Sent'),t('Total')],...data.map(row=>[date(row),timestamp?time(row):'',row.rx||0,row.tx||0,(row.rx||0)+(row.tx||0)])])}>{t('Export CSV')}</button></div>
     <div className="traffic-table-wrap">
       <table className="traffic-table">
         <thead><tr>

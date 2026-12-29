@@ -1,7 +1,8 @@
 const express = require('express');
-const { exec, execSync } = require('child_process');
+const { execFile, execSync } = require('child_process');
 const path = require('path');
 const app = express();
+const {registerMonitor}=require('./monitor');
 
 // Timezone used for vnStat calls. vnStat renders its JSON timestamps in
 // the local timezone of the process, so we force it (via env) to match the
@@ -97,7 +98,7 @@ app.get('/api/vnstat/:iface', (req, res) => {
   if (!ALLOWED_SET.has(iface)) {
     return res.status(400).json({ error: 'Invalid interface' });
   }
-  exec(`vnstat -i ${iface} --json`, { env: { ...process.env, TZ: TIMEZONE } }, (error, stdout, stderr) => {
+  execFile('vnstat', ['-i',iface,'--json'], { env: { ...process.env, TZ: TIMEZONE } }, (error, stdout, stderr) => {
     if (error) {
       return res.status(500).json({ error: stderr || error.message });
     }
@@ -114,6 +115,8 @@ app.get('/api/config', (_req, res) => {
   res.json({ timezone: TIMEZONE });
 });
 
+registerMonitor(app, ALLOWED_INTERFACES);
+
 // Heath Check
 app.get('/healthz', (_req, res) => res.json({ ok: true }));
 
@@ -123,4 +126,4 @@ app.get('*', (req, res) => {
 });
 
 const PORT = process.env.PORT || 3001;
-app.listen(PORT, () => console.log(`Server running on port ${PORT}`));
+app.listen(PORT, process.env.HOST || undefined, () => console.log(`Server running on port ${PORT}`));

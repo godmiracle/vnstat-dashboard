@@ -10,6 +10,8 @@ import EstimateCard from './components/EstimateCard';
 import EstimateDot from './components/EstimateDot';
 import { LanguageContext, translate } from './utils/language';
 import Overview from './components/Overview';
+import MonitorDashboard, { LiveInterface } from './components/MonitorDashboard';
+import './monitor.css';
 import SettingsModal from './components/SettingsModal';
 import { calculateTrafficEstimate } from './utils/trafficEstimate';
 import { formatBytes } from './utils/format';
@@ -54,6 +56,7 @@ const TABS = [
 
 function App() {
 
+  const [mode,setMode] = useState('interface');
   const [language, setLanguage] = useState(() => localStorage.getItem('vnstat_language') || 'zh');
   const [autoRefresh, setAutoRefresh] = useState(() => localStorage.getItem('vnstat_auto_refresh') !== 'false');
   const [refreshIndex, setRefreshIndex] = useState(0);
@@ -595,11 +598,15 @@ function App() {
             <div><h1>{t('Network Traffic')}</h1><p>vnStat Dashboard</p></div>
           </div>
           <div className="header-actions">
-            <button className="settings-button" aria-label={t('Refresh')} title={t('Refresh')} disabled={loading || !selected} onClick={() => setRefreshIndex(n => n + 1)}><RefreshCw className="h-5 w-5" /></button>
+            <button className="settings-button" aria-label={t('Refresh')} title={t('Refresh')} disabled={mode==='interface' && (loading || !selected)} onClick={() => setRefreshIndex(n => n + 1)}><RefreshCw className="h-5 w-5" /></button>
             <button className="settings-button" aria-label={t('Settings')} onClick={() => setSettingsOpen(true)}><Settings className="h-5 w-5" /></button>
           </div>
         </header>
-        <div className="interface-bar">
+        <nav className="monitor-mode" aria-label={t('Monitor view')}>
+          <button aria-pressed={mode==='interface'} onClick={()=>setMode('interface')}>{t('Network interfaces')}</button>
+          <button aria-pressed={mode==='containers'} onClick={()=>setMode('containers')}>{t('Containers')}</button>
+        </nav>
+        {mode==='interface' && <div className="interface-bar">
           <label className="interface-select-label"><Server className="h-5 w-5" /><span className="interface-caption">{t('Interface')}</span>
             <select aria-label={t('Interface')} className="settings-select" value={selected} disabled={ifaceLoading || !interfaces.length} onChange={e => setSelected(e.target.value)}>
               {!interfaces.length && <option value="">{t('No interfaces found')}</option>}
@@ -607,7 +614,7 @@ function App() {
             </select>
           </label>
           <span className="refresh-status" role="status">{loading ? t('Refreshing…') : refreshError ? t('Refresh failed') : lastFetched?.interface === selected ? t('Fetched') + ' ' + new Date(lastFetched.time).toLocaleTimeString(locale, {hour: '2-digit', minute: '2-digit', hour12: false}) : ''}</span>
-        </div>
+        </div>}
 
         <SettingsModal
           isOpen={settingsOpen}
@@ -636,6 +643,7 @@ function App() {
           autoRefresh={autoRefresh} setAutoRefresh={setAutoRefresh}
         />
 
+        {mode==='containers' ? <MonitorDashboard refreshToken={refreshIndex} autoRefresh={autoRefresh}/> : <>
         {/* Tab Navigation */}
         <nav className="dashboard-nav" aria-label={t('Time range')}>
             <div className="tab-bar">
@@ -675,7 +683,8 @@ function App() {
             </div>
           ) : tab === "Summary" ? (
             <div className="dashboard-section">
-              <Overview ifaceInfo={ifaceInfo} traffic={traffic} daily={daily} monthly={monthly} sourceTZ={sourceTZ} />
+              <LiveInterface selected={selected} refreshToken={refreshIndex} autoRefresh={autoRefresh}/>
+              <Overview hourly={hourly} ifaceInfo={ifaceInfo} traffic={traffic} daily={daily} monthly={monthly} sourceTZ={sourceTZ} />
               {estimatesEnabled && (dailyEstimate || monthlyEstimate || yearlyEstimate) && (
                 <div className="mb-8">
                   <h3 className="text-xl font-semibold mb-4 flex items-center gap-2">
@@ -926,8 +935,8 @@ function App() {
               </div>
             </div>
           )}
-        </main>
-        <footer className="dashboard-footer"><a className="github-icon" href="https://github.com/Kshitiz-b/vnstat-dashboard" target="_blank" rel="noreferrer"><Github className="h-4 w-4" /> {t('Original project')} · Kshitiz-b</a><span>MIT · v0.1.0</span></footer>
+        </main></>}
+        <footer className="dashboard-footer"><a className="github-icon" href="https://github.com/Kshitiz-b/vnstat-dashboard" target="_blank" rel="noreferrer"><Github className="h-4 w-4" /> {t('Original project')} · Kshitiz-b</a><span>MIT · v0.2.0</span></footer>
       </div>
     </div>
     </LanguageContext.Provider>
