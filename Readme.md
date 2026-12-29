@@ -8,9 +8,48 @@ A sleek, responsive, containerized web dashboard to visualize network interface 
 
 ---
 
+## 🌐 Fork 更新说明 / What's new (v0.1.0)
+
+本仓库基于 [Kshitiz-b/vnstat-dashboard](https://github.com/Kshitiz-b/vnstat-dashboard) 的 MIT 许可版本进行移动端体验优化，保留原作者、原有 vnStat 统计数据及接口。
+
+**本次改动**
+
+| 分类 | 新增及优化 |
+| --- | --- |
+| 中文支持 | 新增简体中文，默认中文；设置中可切换 English，语言偏好本地保存 |
+| 响应式布局 | 修复全局网格样式冲突、数字溢出和卡片重叠；针对手机、平板、电脑分别调整布局，五个时间范围无需横向滚动 |
+| 总览 | 累计流量突出显示，接收、发送、今日、本月独立卡片；统计起始时间和数据更新时间精简展示 |
+| 网卡与刷新 | 首页直接切换网卡、手动刷新、每分钟自动刷新（可关闭），显示上次成功读取时间；后台标签暂停定时请求，刷新失败保留同网卡旧数据 |
+| 历史记录 | 手机端日期时间合并，宽屏独立列；接收/发送/总计完整展示，保留零流量记录 |
+| 趋势图 | 手机端缩减坐标标签、优化布局和触控查看；快捷选择最近的小时、日、月、年记录，保留时间范围筛选 |
+| 统计准确性 | 修复单方向流量总计、缺失字段预测问题；按 vnStat 来源时区确定今日/本月，无对应记录显示 —，支持更大流量单位 |
+| 视觉及使用体验 | 暗色与浅色主题适配、统一间距和字号、优化设置弹窗；更新 Web App manifest，可通过支持的浏览器添加至主屏幕 |
+| Docker 发布 | GHCR 公开镜像支持 Linux amd64/arm64；默认使用 latest，保留版本标签回退；仅手动 Actions |
+
+**兼容性与验收：** 原 Express 后端、vnStat JSON API 和数据库结构均未改变。生产构建与 4 项单元测试通过；使用合成数据在 Chrome 验证 320、375、390、430、768、1024、1440px 共 7 种宽度 × 5 个页面，以及语言、主题、刷新失败和时间筛选等交互。公开 GHCR 的 latest 与 v0.1.0 双架构 manifest 均已匿名访问验证。自动刷新是读取 vnStat 的现有统计，而非实时带宽测速。
+
+English summary: Simplified Chinese (default) and English locale selection, mobile-first responsive cards/tables/charts, today/month traffic, homepage interface selection, one-minute refresh with stale-data fallback, compact time ranges, updated web app manifest, and multi-architecture GHCR images. Original vnStat backend, JSON API, and database format remain unchanged.
+
+### 🐳 快速升级 / Upgrade an existing deployment
+
+保留现有 Compose 的网络、端口、时区和历史数据挂载，仅替换镜像：
+
+```yaml
+image: ghcr.io/godmiracle/vnstat-dashboard:latest
+```
+
+```bash
+docker compose pull
+docker compose up -d
+```
+
+不要删除或初始化已有数据库目录。回滚时可改为已验证的旧镜像固定标签或摘要；不要执行 `docker compose down -v`。完整说明：[移动端改造与部署](docs/移动端改造与部署.md)。
+
+---
+
 ## ✨ Features
 
-- Real-time traffic display from `vnstat`
+- Periodic traffic statistics from `vnstat`
 - Graphs for Hourly, Daily, Monthly, Yearly usage
 - Responsive, dark-mode friendly UI
 - Dockerized for portability
@@ -24,7 +63,7 @@ A sleek, responsive, containerized web dashboard to visualize network interface 
 
 ## 📦 Technologies Used
 
-- **Frontend**: React + TailwindCSS + Recharts
+- **Frontend**: React + CSS + Recharts
 - **Backend**: Node.js + Express
 - **System**: vnStat CLI
 - **Containerization**: Docker (multi-stage Alpine build)
@@ -36,7 +75,7 @@ A sleek, responsive, containerized web dashboard to visualize network interface 
 ### 1. Clone the Repository
 
 ```bash
-git clone https://github.com/Kshitiz-b/vnstat-dashboard.git
+git clone https://github.com/godmiracle/vnstat-dashboard.git
 cd vnstat-dashboard
 ```
 
@@ -56,7 +95,7 @@ docker run -d \
   --privileged \
   --network host \
   -v /var/lib/vnstat:/var/lib/vnstat:ro \
-  kshitizb/vnstat-dashboard
+  ghcr.io/godmiracle/vnstat-dashboard:latest
 ```
 
 ### 4. Access the Dashboard
@@ -76,7 +115,7 @@ A ready-to-use `docker-compose.yaml` is included:
 ```yaml
 services:
   vnstat-dashboard:
-    image: kshitizb/vnstat-dashboard:latest
+    image: ghcr.io/godmiracle/vnstat-dashboard:latest
     network_mode: host
     privileged: true
     environment:
@@ -111,7 +150,7 @@ docker compose up -d
 
 ---
 
-## 🖼️ Screenshots
+## 🖼️ Screenshots (upstream examples)
 
 ![Dashboard Preview](https://raw.githubusercontent.com/Kshitiz-b/vnstat-dashboard/refs/heads/main/preview/home.png)
 ![Hourly Dashboard Preview](https://raw.githubusercontent.com/Kshitiz-b/vnstat-dashboard/refs/heads/main/preview/hourly.png)
@@ -204,9 +243,3 @@ The dashboard displays the alias alongside the underlying interface ID, for exam
 ## 📝 License
 
 MIT © [Kshitiz](https://github.com/Kshitiz-b)
-
-## Mobile-first fork / 移动端改造（0.1.0）
-
-Fork image: `ghcr.io/godmiracle/vnstat-dashboard:latest`. The included Compose example uses the latest fork image (use a versioned tag only when you need a rollback or reproducible deployment). For an existing deployment, keep your actual settings and mount paths and change only the image.
-
-See [移动端改造与部署](docs/移动端改造与部署.md) for feature changes, responsive acceptance and Docker migration. The fork retains the upstream MIT license and existing vnStat JSON API; your existing database and mount must remain intact.
