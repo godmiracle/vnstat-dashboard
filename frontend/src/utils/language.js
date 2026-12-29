@@ -19,6 +19,21 @@ const zh = {
   'Graph Series':'图表指标', 'Estimate RX':'预计接收', 'Estimate TX':'预计发送', 'Estimate Total':'预计总计',
   'Theme':'主题', 'Dark':'深色', 'Light':'浅色', 'Language':'语言', 'Auto refresh':'每分钟自动刷新',
   'Close':'关闭', 'No data':'暂无数据',
+  'Monitor view':'监控类型','Network interfaces':'网卡流量','Containers':'容器监控',
+  'Live traffic':'实时流量','Download speed':'下载速率','Upload speed':'上传速率','Observed peak':'观测峰值',
+  'Live counters unavailable':'实时网卡计数不可用','Rates update every 5 seconds; peak since dashboard start (max 24h)':'每5秒采样；峰值为服务启动后最近24小时内的观测值',
+  'Last 24 hours':'近24小时趋势','Previous day':'昨日','Previous month':'上月',
+  'Optional collector not enabled':'尚未启用可选容器采集器','Enable the separate collector using the repository deployment guide. No Docker socket is needed by the dashboard.':'请根据部署文档添加独立采集器。网页服务无需接入 Docker 控制接口。','Deployment guide':'部署说明',
+  'Data stale':'数据已过期','Running containers':'运行中容器','Host CPU':'宿主机 CPU','Host memory':'宿主机内存',
+  'Container traffic includes local and container-to-container traffic; do not add it to physical interface totals.':'容器流量包含局域网及容器间通信，不应与物理网卡流量相加。',
+  'Running':'运行中','Stopped':'已停止','Paused':'已暂停','Restarting':'重启中','Removed':'已删除',
+  'Dedicated network':'独立网络','Shared network, not attributable':'共享网络，无法独立归属','No network':'无网络','Network counters unavailable':'网卡计数不可用',
+  'Search containers':'搜索容器','Sort by':'排序依据','CPU':'CPU','Memory':'内存','Name':'名称','Status':'状态',
+  'Received today':'今日接收','Sent today':'今日发送','Total received':'累计接收','Total sent':'累计发送','Export CSV':'导出 CSV',
+  'Disk read (instance)':'磁盘读取（本实例）','Disk write (instance)':'磁盘写入（本实例）','Memory limit':'内存限制',
+  'History begins when collection is enabled. Unobserved intervals are not reconstructed.':'历史从启用采集开始，未观察的区间不会补造。',
+  '24 hours':'24小时','7 days':'7天','31 days':'31天',
+
 };
 export function translate(language, key) {
   return language === 'zh' ? zh[key] || key : key;

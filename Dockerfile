@@ -21,7 +21,7 @@ RUN npm run build
 FROM alpine:3.21.3
 
 # Runtime deps only
-RUN apk add --no-cache nodejs npm vnstat
+RUN apk add --no-cache nodejs npm vnstat python3 tzdata
 
 WORKDIR /app/backend
 
@@ -31,6 +31,8 @@ RUN npm ci --omit=dev
 
 # Copy the rest of backend and the built frontend
 COPY backend/ ./
+COPY collector/ /app/collector/
+RUN mkdir -p /host/proc /metrics
 COPY --from=frontend-build /app/frontend/build /app/frontend-build
 
 ENV FRONTEND_DIR=frontend-build

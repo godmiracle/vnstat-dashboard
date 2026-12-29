@@ -24,3 +24,6 @@ yarn-error.log*
 /.npm-cache/
 /frontend/build/
 /.qa/
+
+__pycache__/
+*.pyc

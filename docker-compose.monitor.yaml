@@ -1,0 +1,28 @@
+# Optional overlay: docker compose -f docker-compose.yaml -f docker-compose.monitor.yaml up -d
+# Keep the existing vnStat mount unchanged and set the same TZ for both services.
+services:
+  vnstat-dashboard:
+    volumes:
+      - vnstat-monitor-data:/metrics:ro
+  vnstat-monitor:
+    image: ghcr.io/godmiracle/vnstat-dashboard:latest
+    command: ["python3", "-B", "/app/collector/monitor.py"]
+    restart: unless-stopped
+    network_mode: none
+    read_only: true
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    environment:
+      TZ: "${VNSTAT_MONITOR_TZ:-UTC}"
+      MONITOR_INTERVAL: "${VNSTAT_MONITOR_INTERVAL:-15}"
+      MONITOR_RETENTION_DAYS: "${VNSTAT_MONITOR_RETENTION_DAYS:-400}"
+      METRICS_DIR: /metrics
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+      - /proc/stat:/host/proc/stat:ro
+      - /proc/meminfo:/host/proc/meminfo:ro
+      - vnstat-monitor-data:/metrics
+volumes:
+  vnstat-monitor-data:

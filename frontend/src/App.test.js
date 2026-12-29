@@ -31,3 +31,10 @@ test('large and zero numbers preserve units', () => {
   expect(formatBytes(64*1024**4)).toBe('64 TB');
   expect(formatBytes(0)).toBe('0 B');
 });
+
+test('container ranking handles zero and unavailable values and escapes CSV formulas', () => {
+  const {bytes,total,speed}=require('./components/MonitorDashboard');
+  const {csvValue}=require('./utils/exportCSV');
+  expect(bytes(null)).toBe('—');expect(total({rx:0,tx:0})).toBe(0);
+  expect(speed(1024)).toBe('1 KB/s');expect(csvValue('=1+1')).toBe('"\'=1+1"');
+});

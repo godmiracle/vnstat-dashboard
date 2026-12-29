@@ -243,3 +243,11 @@ The dashboard displays the alias alongside the underlying interface ID, for exam
 ## 📝 License
 
 MIT © [Kshitiz](https://github.com/Kshitiz-b)
+
+## 🐳 Optional NAS & Docker monitoring / 容器资源与流量监控 (v0.2.0)
+
+- Native host interface live RX/TX rates, observed peaks, 24-hour chart, previous-period comparison and CSV export.
+- Optional isolated Docker collector with SQLite-backed traffic totals, per-container historical trends, live rates, CPU, memory, disk I/O and host resource summary.
+- Host/shared network modes are explicitly not independently attributable. Container statistics include LAN/internal traffic, not only WAN. The original vnStat database stays intact.
+- 容器监控为可选特性，部署时保留原有 Compose 配置，并按 [容器监控与部署说明](docs/容器监控.md) 叠加独立采集器。网页容器不直接接入 Docker socket，采集历史保存在单独的持久卷内。
+- 本地验收：5 项前端、4 项采集器、2 项 Node 单测，真实 Express 合成接口测试及 35 项网卡页面 + 7 种容器页面尺寸验收通过；真实 NAS 权限与数据需在实际部署后验证。

@@ -5,7 +5,7 @@ on:
       version:
         description: 'Image version (e.g. v0.1.0)'
         required: true
-        default: v0.1.0
+        default: v0.2.0
       publish_latest:
         description: 'Also publish latest (main branch only)'
         type: boolean
@@ -38,6 +38,10 @@ jobs:
       - run: npm ci --prefix frontend
       - run: CI=true npm test --prefix frontend -- --watchAll=false --runInBand
       - run: CI=true npm run build --prefix frontend
+      - run: npm ci --prefix backend
+      - run: node --test tests/monitor.test.cjs
+      - run: node tests/backend-integration.cjs
+      - run: python3 -B -m unittest discover -s tests -p test_monitor.py -v
       - uses: docker/setup-qemu-action@v3
       - uses: docker/setup-buildx-action@v3
       - uses: docker/login-action@v3
