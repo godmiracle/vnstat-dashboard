@@ -9,7 +9,7 @@ on:
       publish_latest:
         description: 'Also publish latest (main branch only)'
         type: boolean
-        default: false
+        default: true
 permissions:
   contents: read
   packages: write
