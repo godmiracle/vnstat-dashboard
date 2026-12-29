@@ -207,4 +207,6 @@ MIT © [Kshitiz](https://github.com/Kshitiz-b)
 
 ## Mobile-first fork / 移动端改造（0.1.0）
 
+Fork image: `ghcr.io/godmiracle/vnstat-dashboard:v0.1.0`. The included Compose example uses the pinned fork image. For an existing deployment, keep your actual settings and mount paths and change only the image.
+
 See [移动端改造与部署](docs/移动端改造与部署.md) for feature changes, responsive acceptance and Docker migration. The fork retains the upstream MIT license and existing vnStat JSON API; your existing database and mount must remain intact.
