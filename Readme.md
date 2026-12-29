@@ -24,7 +24,7 @@ A sleek, responsive, containerized web dashboard to visualize network interface 
 | 趋势图 | 手机端缩减坐标标签、优化布局和触控查看；快捷选择最近的小时、日、月、年记录，保留时间范围筛选 |
 | 统计准确性 | 修复单方向流量总计、缺失字段预测问题；按 vnStat 来源时区确定今日/本月，无对应记录显示 —，支持更大流量单位 |
 | 视觉及使用体验 | 暗色与浅色主题适配、统一间距和字号、优化设置弹窗；更新 Web App manifest，可通过支持的浏览器添加至主屏幕 |
-| Docker 发布 | GHCR 公开镜像支持 Linux amd64/arm64；默认使用 latest，保留版本标签回退；仅手动 Actions |
+| Docker 发布 | GHCR 公开镜像支持 Linux amd64/arm64；默认使用 latest，保留版本标签回退；仅手动 Actions，分别使用原生 AMD64/ARM64 runner，成功后合并 manifest |
 
 **兼容性与验收：** 原 Express 后端、vnStat JSON API 和数据库结构均未改变。生产构建与 4 项单元测试通过；使用合成数据在 Chrome 验证 320、375、390、430、768、1024、1440px 共 7 种宽度 × 5 个页面，以及语言、主题、刷新失败和时间筛选等交互。公开 GHCR 的 latest 与 v0.1.0 双架构 manifest 均已匿名访问验证。自动刷新是读取 vnStat 的现有统计，而非实时带宽测速。
 
@@ -80,6 +80,8 @@ cd vnstat-dashboard
 ```
 
 ### 2. Build Docker Image
+
+GHCR 发布使用原生 Linux x86_64（ubuntu-24.04）和 aarch64（ubuntu-24.04-arm）分别打包，不使用 QEMU。绿联 DXP4800 等 Intel/AMD NAS 自动拉取 amd64 镜像。两种镜像均通过原生运行检查后才合并发布 version 和 latest；打包超时自动终止，失败不会覆盖旧 latest。
 
 ```bash
 docker build -t vnstat-dashboard .

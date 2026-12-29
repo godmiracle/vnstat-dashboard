@@ -3,7 +3,7 @@ on:
   workflow_dispatch:
     inputs:
       version:
-        description: 'Image version (e.g. v0.1.0)'
+        description: 'Image version (e.g. v0.2.0)'
         required: true
         default: v0.2.0
       publish_latest:
@@ -12,13 +12,15 @@ on:
         default: true
 permissions:
   contents: read
-  packages: write
 concurrency:
   group: dashboard-publish
   cancel-in-progress: false
+env:
+  IMAGE: ghcr.io/godmiracle/vnstat-dashboard
 jobs:
-  build:
-    runs-on: ubuntu-latest
+  test:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
     if: github.repository_owner == 'godmiracle'
     steps:
       - uses: actions/checkout@v4
@@ -29,7 +31,6 @@ jobs:
         run: |
           [[ "$VERSION" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] || exit 1
           if [[ "$PUBLISH_LATEST" == true && "$GITHUB_REF_NAME" != main ]]; then exit 1; fi
-          echo "IMAGE=ghcr.io/${GITHUB_REPOSITORY,,}" >> "$GITHUB_ENV"
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
@@ -42,27 +43,112 @@ jobs:
       - run: node --test tests/monitor.test.cjs
       - run: node tests/backend-integration.cjs
       - run: python3 -B -m unittest discover -s tests -p test_monitor.py -v
-      - uses: docker/setup-qemu-action@v3
+
+  # 每种目标架构在对应的原生 runner 上构建，避免 QEMU 下 npm ci 挂起。
+  build-native:
+    needs: test
+    name: Build linux/${{ matrix.arch }}
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 25
+    permissions:
+      contents: read
+      packages: write
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: amd64
+            runner: ubuntu-24.04
+            machine: x86_64
+          - arch: arm64
+            runner: ubuntu-24.04-arm
+            machine: aarch64
+    steps:
+      - uses: actions/checkout@v4
+      - name: Verify native architecture
+        env:
+          EXPECTED_MACHINE: ${{ matrix.machine }}
+        run: test "$(uname -m)" = "$EXPECTED_MACHINE"
       - uses: docker/setup-buildx-action@v3
       - uses: docker/login-action@v3
         with:
           registry: ghcr.io
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
-      - name: Build image tags
-        id: tags
+      - name: Build and push immutable platform digest
+        id: build
+        timeout-minutes: 20
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          platforms: linux/${{ matrix.arch }}
+          outputs: type=image,name=${{ env.IMAGE }},push-by-digest=true,name-canonical=true,push=true
+          labels: org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
+      - name: Smoke test native image and save digest
+        env:
+          ARCH: ${{ matrix.arch }}
+          DIGEST: ${{ steps.build.outputs.digest }}
+        run: |
+          set -euo pipefail
+          [[ "$DIGEST" =~ ^sha256:[0-9a-f]{64}$ ]]
+          docker pull --platform "linux/$ARCH" "$IMAGE@$DIGEST"
+          docker run --rm --platform "linux/$ARCH" --entrypoint /bin/sh "$IMAGE@$DIGEST" -ec '
+            node --version
+            vnstat --version
+            python3 -c "import sqlite3"
+            test -s /app/frontend-build/index.html
+            test -f /app/collector/monitor.py
+          '
+          mkdir -p /tmp/dashboard-digests
+          printf '%s\n' "$DIGEST" > "/tmp/dashboard-digests/$ARCH"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: dashboard-digest-${{ matrix.arch }}
+          path: /tmp/dashboard-digests/${{ matrix.arch }}
+          if-no-files-found: error
+          retention-days: 1
+
+  # 只有两个架构均构建和验收成功才发布版本标签及 latest。
+  publish:
+    needs: build-native
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: dashboard-digest-*
+          merge-multiple: true
+          path: /tmp/dashboard-digests
+      - uses: docker/setup-buildx-action@v3
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Combine native images and verify platforms
         env:
           VERSION: ${{ inputs.version }}
           PUBLISH_LATEST: ${{ inputs.publish_latest }}
         run: |
-          echo 'tags<<EOF' >> "$GITHUB_OUTPUT"
-          echo "$IMAGE:$VERSION" >> "$GITHUB_OUTPUT"
-          if [[ "$PUBLISH_LATEST" == true ]]; then echo "$IMAGE:latest" >> "$GITHUB_OUTPUT"; fi
-          echo EOF >> "$GITHUB_OUTPUT"
-      - uses: docker/build-push-action@v6
-        with:
-          context: .
-          platforms: linux/amd64,linux/arm64
-          push: true
-          tags: ${{ steps.tags.outputs.tags }}
-          labels: org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
+          set -euo pipefail
+          [[ "$VERSION" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          if [[ "$PUBLISH_LATEST" == true && "$GITHUB_REF_NAME" != main ]]; then exit 1; fi
+          amd64="$(cat /tmp/dashboard-digests/amd64)"
+          arm64="$(cat /tmp/dashboard-digests/arm64)"
+          [[ "$amd64" =~ ^sha256:[0-9a-f]{64}$ ]]
+          [[ "$arm64" =~ ^sha256:[0-9a-f]{64}$ ]]
+          [[ "$amd64" != "$arm64" ]]
+          docker buildx imagetools create -t "$IMAGE:$VERSION" "$IMAGE@$amd64" "$IMAGE@$arm64"
+          verify_platforms() {
+            docker buildx imagetools inspect --raw "$1" | jq -e '
+              [.manifests[] | select(.platform.os == "linux") | .platform.architecture] | sort == ["amd64", "arm64"]'
+          }
+          verify_platforms "$IMAGE:$VERSION"
+          if [[ "$PUBLISH_LATEST" == true ]]; then
+            docker buildx imagetools create -t "$IMAGE:latest" "$IMAGE:$VERSION"
+            verify_platforms "$IMAGE:latest"
+          fi
+          docker buildx imagetools inspect "$IMAGE:$VERSION"

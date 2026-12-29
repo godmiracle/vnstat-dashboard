@@ -6,3 +6,10 @@ build
 
 .npm-cache
 .qa
+
+.git
+.github
+backend/node_modules
+frontend/build
+frontend/coverage
+.DS_Store
