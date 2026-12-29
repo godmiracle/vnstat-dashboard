@@ -31,7 +31,7 @@ export function isCurrentEstimatePeriod(row, period, updated) {
 
 export function calculateTrafficEstimate(row, period, ifaceInfo) {
   if (!row?.timestamp || !ifaceInfo?.updated?.timestamp) return null;
-  if (row.rx == null || row.tx == null);
+  if (row.rx == null || row.tx == null) return null;
 
   const updated = ifaceInfo.updated.timestamp;
   if (!isCurrentEstimatePeriod(row, period, updated)) return null;

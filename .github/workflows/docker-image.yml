@@ -1,84 +1,64 @@
-name: Docker Multi-Arch CI
-
+name: Build and publish dashboard
 on:
-  push:
-    branches: [ "main" ]
-
-env:
-  IMAGE_NAME: kshitizb/vnstat-dashboard
-
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 'Image version (e.g. v0.1.0)'
+        required: true
+        default: v0.1.0
+      publish_latest:
+        description: 'Also publish latest (main branch only)'
+        type: boolean
+        default: false
+permissions:
+  contents: read
+  packages: write
+concurrency:
+  group: dashboard-publish
+  cancel-in-progress: false
 jobs:
-  build-and-push:
+  build:
     runs-on: ubuntu-latest
-
-    permissions:
-      contents: write
-      packages: write
-
+    if: github.repository_owner == 'godmiracle'
     steps:
-      - name: Checkout
-        uses: actions/checkout@v4
-        with:
-          fetch-depth: 0
-
-      - name: Set up QEMU
-        uses: docker/setup-qemu-action@v3
-
-      - name: Set up Docker Buildx
-        uses: docker/setup-buildx-action@v3
-
-      - name: Log in to Docker Hub
-        uses: docker/login-action@v3
-        with:
-          username: ${{ secrets.DOCKER_USERNAME }}
-          password: ${{ secrets.DOCKER_PASSWORD }}
-
-      - name: Determine version
-        id: version
+      - uses: actions/checkout@v4
+      - name: Validate version and release branch
+        env:
+          VERSION: ${{ inputs.version }}
+          PUBLISH_LATEST: ${{ inputs.publish_latest }}
         run: |
-          git fetch --tags
-
-          LAST_TAG=$(git tag -l "v*" | grep -E '^v[0-9]+\.[0-9]+$' | sort -V | tail -n1)
-
-          if [ -z "$LAST_TAG" ]; then
-            VERSION="v1.0"
-          else
-            MAJOR=$(echo "$LAST_TAG" | cut -d. -f1 | tr -d 'v')
-            MINOR=$(echo "$LAST_TAG" | cut -d. -f2)
-            NEXT_MINOR=$((MINOR + 1))
-            VERSION="v${MAJOR}.${NEXT_MINOR}"
-          fi
-
-          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
-          echo "✅ Determined version: $VERSION"
-
-      - name: Build and push Docker image
-        uses: docker/build-push-action@v5
+          [[ "$VERSION" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] || exit 1
+          if [[ "$PUBLISH_LATEST" == true && "$GITHUB_REF_NAME" != main ]]; then exit 1; fi
+          echo "IMAGE=ghcr.io/${GITHUB_REPOSITORY,,}" >> "$GITHUB_ENV"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - run: npm ci --prefix frontend
+      - run: CI=true npm test --prefix frontend -- --watchAll=false --runInBand
+      - run: CI=true npm run build --prefix frontend
+      - uses: docker/setup-qemu-action@v3
+      - uses: docker/setup-buildx-action@v3
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Build image tags
+        id: tags
+        env:
+          VERSION: ${{ inputs.version }}
+          PUBLISH_LATEST: ${{ inputs.publish_latest }}
+        run: |
+          echo 'tags<<EOF' >> "$GITHUB_OUTPUT"
+          echo "$IMAGE:$VERSION" >> "$GITHUB_OUTPUT"
+          if [[ "$PUBLISH_LATEST" == true ]]; then echo "$IMAGE:latest" >> "$GITHUB_OUTPUT"; fi
+          echo EOF >> "$GITHUB_OUTPUT"
+      - uses: docker/build-push-action@v6
         with:
           context: .
           platforms: linux/amd64,linux/arm64
           push: true
-          tags: |
-            ${{ env.IMAGE_NAME }}:${{ steps.version.outputs.version }}
-            ${{ env.IMAGE_NAME }}:latest
-          cache-from: type=gha
-          cache-to: type=gha,mode=max
-
-      - name: Create and push Git tag
-        run: |
-          VERSION="${{ steps.version.outputs.version }}"
-
-          git fetch --tags
-
-          if git rev-parse "$VERSION" >/dev/null 2>&1; then
-            echo "Version $VERSION already exists. Skipping tag."
-            exit 0
-          fi
-
-          git config user.name "github-actions"
-          git config user.email "github-actions@github.com"
-
-          git tag "$VERSION"
-          git push origin "$VERSION"
-
-          echo "✅ Created and pushed Git tag: $VERSION"
+          tags: ${{ steps.tags.outputs.tags }}
+          labels: org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}

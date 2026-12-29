@@ -1,0 +1,107 @@
+/* 移动端优先的布局，仅由具有明确语义的类控制，避免覆盖通用工具类。 */
+.dashboard { font-variant-numeric: tabular-nums; color-scheme: dark; }
+body.light-theme .dashboard { color-scheme: light; }
+.dashboard-shell { width: 100%; max-width: 1280px; padding: 16px; margin: auto; }
+.dashboard-header, .dashboard-heading, .header-actions, .interface-bar, .interface-select-label { display: flex; align-items: center; gap: 10px; min-width: 0; }
+.dashboard-header { justify-content: space-between; margin-bottom: 16px; }
+.dashboard-heading h1 { font-size: clamp(20px, 3vw, 28px); line-height: 1.2; margin: 0; color: var(--text-primary); }
+.dashboard-heading p { color: var(--text-muted); font-size: 12px; margin: 4px 0 0; }
+.brand-icon { width: 30px; height: 30px; color: var(--accent-blue-light); flex: none; }
+.header-actions { flex: none; gap: 6px; }
+.dashboard .settings-button { width: 44px; height: 44px; padding: 0; }
+.dashboard button:disabled { opacity: .5; cursor: not-allowed; }
+.interface-bar { flex-wrap: wrap; justify-content: space-between; padding: 10px 12px; background: var(--bg-card); border: 1px solid var(--border-light); border-radius: 12px; margin-bottom: 12px; }
+.interface-select-label { flex: 1; color: var(--text-muted); font-size: 14px; }
+.interface-select-label select { width: 100%; min-width: 0; max-width: 280px; font-size: 16px; min-height: 40px; }
+.refresh-status { font-size: 12px; color: var(--text-muted); }
+.dashboard-nav { margin-bottom: 14px; }
+.dashboard .tab-bar { display: grid; grid-template-columns: repeat(5,minmax(0,1fr)); width: 100%; min-width: 0; gap: 4px; padding: 4px; overflow: visible; }
+.dashboard .tab-button { justify-content: center; min-width: 0; min-height: 44px; padding: 5px 2px; font-size: clamp(11px, 2.8vw, 15px); gap: 4px; color: var(--text-secondary); white-space: normal; }
+.dashboard .tab-button.active { color: white; }
+.dashboard .tab-button svg { flex-shrink: 0; }
+.dashboard-content { min-width: 0; }
+.dashboard-section { padding: 16px; border-radius: 14px; background: var(--bg-card); border: 1px solid var(--border-light); min-width: 0; }
+.dashboard-section h2 { margin: 0 0 16px; font-size: clamp(18px,2.5vw,24px); overflow-wrap: anywhere; }
+.dashboard-section h3 { font-size: 16px; }
+.overview-section { margin-bottom: 24px; }
+.overview-heading { display: flex; align-items: center; gap: 8px; }
+.overview-heading svg { flex: none; }
+.overview-metrics { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 10px; }
+.metric-card { background: var(--bg-surface); border-radius: 10px; padding: 12px; min-width: 0; display: flex; flex-direction: column; gap: 6px; }
+.metric-card span { display: flex; gap: 6px; align-items: center; color: var(--text-muted); font-size: 13px; }
+.metric-card strong { font-size: clamp(18px,4vw,25px); line-height: 1.25; overflow-wrap: anywhere; }
+.hero-metric { grid-column: 1/-1; padding: 16px; }
+.hero-metric strong { font-size: clamp(28px,7vw,40px); }
+.overview-meta { display: flex; flex-wrap: wrap; gap: 5px 20px; margin-top: 12px; color: var(--text-muted); font-size: 12px; overflow-wrap: anywhere; }
+.traffic-list h3 { display: flex; align-items: center; gap: 8px; margin: 0 0 12px; }
+.traffic-table-wrap { width: 100%; min-width: 0; }
+.traffic-table { width: 100%; border-collapse: collapse; table-layout: fixed; font-size: 12px; }
+.traffic-table th, .traffic-table td { padding: 10px 4px; text-align: right; overflow-wrap: anywhere; vertical-align: middle; }
+.traffic-table th:first-child, .traffic-table td:first-child { text-align: left; width: 29%; }
+.traffic-table th { background: var(--bg-surface); color: var(--text-muted); font-weight: 600; }
+.traffic-table th svg { display: inline-block; vertical-align: middle; margin-right: 3px; }
+.traffic-table td { border-bottom: 1px solid var(--border-light); color: var(--text-secondary); }
+.traffic-table td.text-green-400 { color: var(--accent-green-light); }
+.traffic-table td.text-blue-400 { color: var(--accent-blue-light); }
+.traffic-table td.text-orange-400 { color: var(--accent-orange); }
+.traffic-table .wide-time { display: none; }
+.compact-time-value { display: block; color: var(--text-muted); font-size: 11px; margin-top: 4px; }
+.empty-records { color: var(--text-muted); padding: 12px; text-align: center; }
+.dashboard .date-range-bar { padding: 10px; gap: 8px; }
+.dashboard .date-range-input { flex: 1 1 120px; min-width: 0; max-width: 100%; min-height: 40px; font-size: 16px; padding: 6px; }
+.dashboard .date-range-btn, .quick-ranges button, .table-expand-btn { min-height: 40px; }
+.quick-ranges { display: flex; gap: 6px; flex-wrap: wrap; margin: 0 0 12px; }
+.quick-ranges button, .refresh-warning button { border: 1px solid var(--border); border-radius: 8px; padding: 6px 10px; background: var(--bg-surface); color: var(--text-primary); font-size: 12px; cursor: pointer; }
+.chart-panel { min-width: 0; padding: 8px 4px; }
+.period-panel { border-radius: 10px; background: var(--bg-surface); padding: 12px; margin: 12px 0; }
+.period-panel h3 { margin: 0 0 10px; color: var(--text-secondary); overflow-wrap: anywhere; }
+.metric-row { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 8px; }
+.metric-row div { display: flex; flex-direction: column; min-width: 0; gap: 6px; }
+.metric-row span { font-size: 12px; color: var(--text-muted); }
+.metric-row strong { overflow-wrap: anywhere; font-size: clamp(14px,3vw,20px); }
+.refresh-warning { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 13px; padding: 10px; background: var(--bg-surface); color: var(--accent-orange); border-radius: 10px; margin-bottom: 10px; }
+.dashboard-footer { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 10px; padding: 20px 0; color: var(--text-muted); font-size: 12px; }
+.dashboard-footer a { color: var(--text-muted); }
+.dashboard .settings-overlay { padding: 12px; }
+.dashboard .settings-modal { max-height: calc(100dvh - 24px); padding: 16px; }
+.dashboard .settings-section { padding: 12px; }
+.dashboard .settings-row { flex-wrap: wrap; }
+.dashboard .settings-select { min-width: 0; max-width: 100%; min-height: 40px; font-size: 16px; }
+.dashboard .settings-checkbox-row { min-height: 40px; }
+.dashboard button:focus-visible, .dashboard select:focus-visible { outline: 2px solid var(--accent-blue-light); outline-offset: 2px; }
+@media (max-width: 640px) {
+  .dashboard-shell { padding: 12px; }
+  .dashboard-section { padding: 12px; }
+  .dashboard .tab-button { flex-direction: column; }
+  .dashboard .date-range-bar > svg, .dashboard .date-range-separator { display: none; }
+  .dashboard .date-range-input { flex-basis: 100%; width: 100%; }
+  .dashboard .traffic-table th svg { display: none; }
+  .dashboard .settings-body { padding-right: 0; gap: 12px; }
+}
+@media (min-width: 641px) {
+  .dashboard-shell { padding: 24px; }
+  .dashboard-section { padding: 24px; }
+  .overview-metrics { grid-template-columns: repeat(4,minmax(0,1fr)); }
+  .hero-metric { grid-column: 1/-1; }
+  .traffic-table { font-size: 14px; }
+  .traffic-table th, .traffic-table td { padding: 12px; }
+  .traffic-table .wide-time { display: table-cell; }
+  .traffic-table .compact-time { display: none; }
+  .chart-panel { padding: 16px; }
+}
+@media (min-width: 1024px) {
+  .overview-metrics { grid-template-columns: 1.35fr repeat(4,minmax(0,1fr)); }
+  .hero-metric { grid-column: auto; padding: 12px; }
+  .hero-metric strong { font-size: clamp(24px,3vw,36px); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .dashboard *, .dashboard *::before, .dashboard *::after { transition-duration: 0s !important; animation-duration: 0s !important; }
+}
+.interface-caption { white-space: nowrap; flex: none; }
+.interface-select-label svg { flex: none; }
+.date-field { display: flex; flex-direction: column; gap: 4px; min-width: 0; flex: 1 1 130px; color: var(--text-muted); font-size: 12px; }
+.dashboard .date-field .date-range-input { width: 100%; flex: none; }
+.dashboard .settings-theme-option { background: var(--bg-surface); color: var(--text-primary); border-color: var(--border); }
+.dashboard .settings-theme-option.settings-theme-option-active { background: #2563eb; color: #fff; border-color: #3b82f6; }
+body.light-theme .dashboard .settings-theme-option.settings-theme-option-active { background: #2563eb !important; color: #fff !important; }
+@media (max-width: 640px) { .date-field { flex-basis: 100%; } }

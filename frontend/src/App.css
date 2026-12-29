@@ -543,7 +543,7 @@ body.light-theme .interface-select {
 .border-b { border-bottom-width: 1px; }
 
 .flex { display: flex; }
-.grid { display: grid; grid-template-columns: 1fr 1fr; }
+.grid { display: grid; }
 .hidden { display: none; }
 .block { display: block; }
 .items-center { align-items: center; }

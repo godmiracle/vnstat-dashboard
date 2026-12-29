@@ -1,19 +1,21 @@
 import React, { useState, useEffect, useRef } from 'react';
 import './App.css';
+import './dashboard.css';
 import {
   LineChart, Line, XAxis, YAxis, Tooltip, ResponsiveContainer, CartesianGrid, ReferenceArea
 } from 'recharts';
-import { Settings, Activity, Calendar, Clock, TrendingUp, Download, Upload, Server, Github } from 'lucide-react';
-import { HourlyTable, DailyTable, MonthlyTable, YearlyTable } from './components/TrafficTable';
+import { Settings, Activity, Calendar, Clock, TrendingUp, Server, Github, RefreshCw } from 'lucide-react';
+import { RecentTable, HourlyTable, DailyTable, MonthlyTable, YearlyTable } from './components/TrafficTable';
 import EstimateCard from './components/EstimateCard';
 import EstimateDot from './components/EstimateDot';
+import { LanguageContext, translate } from './utils/language';
+import Overview from './components/Overview';
 import SettingsModal from './components/SettingsModal';
 import { calculateTrafficEstimate } from './utils/trafficEstimate';
 import { formatBytes } from './utils/format';
 import { fetchTimezone, toDateFromVnstat } from './utils/timezone';
 
 const DATE_MED = { month: 'short', day: '2-digit', year: 'numeric' };
-const TIME_12 = { hour: '2-digit', minute: '2-digit', hour12: true };
 
 
 function parseDateStr(str, isEnd) {
@@ -51,6 +53,28 @@ const TABS = [
 ];
 
 function App() {
+
+  const [language, setLanguage] = useState(() => localStorage.getItem('vnstat_language') || 'zh');
+  const [autoRefresh, setAutoRefresh] = useState(() => localStorage.getItem('vnstat_auto_refresh') !== 'false');
+  const [refreshIndex, setRefreshIndex] = useState(0);
+  const [refreshError, setRefreshError] = useState(false);
+  const [lastFetched, setLastFetched] = useState(null);
+  const [compact, setCompact] = useState(() => window.matchMedia('(max-width: 640px)').matches);
+  const t = (en) => translate(language, en);
+  const locale = language === 'zh' ? 'zh-CN' : 'en-US';
+  useEffect(() => {
+    localStorage.setItem('vnstat_language', language);
+    document.documentElement.lang = language === 'zh' ? 'zh-CN' : 'en';
+  }, [language]);
+  useEffect(() => {
+    localStorage.setItem('vnstat_auto_refresh', String(autoRefresh));
+  }, [autoRefresh]);
+  useEffect(() => {
+    const media = window.matchMedia('(max-width: 640px)');
+    const update = () => setCompact(media.matches);
+    media.addEventListener('change', update);
+    return () => media.removeEventListener('change', update);
+  }, []);
 
   const DEFAULT_TAB = 'Summary';
   const CONFIG_KEY = 'vnstat_config';
@@ -216,19 +240,41 @@ function App() {
     }
   }, [interfaces, selected]);
 
+  // 只读取当前网卡：取消旧请求，刷新失败保留同网卡上次成功的数据。
   useEffect(() => {
-    if (sourceTZ == null || !selected) return;
-    setLoading(true);
-    fetch(`/api/vnstat/${selected}`)
-      .then(res => res.json())
-      .then(setData)
-      .catch(err => {
-        console.error('Failed to fetch vnstat data:', err);
-        setData(null);
-      })
-      .finally(() => setLoading(false));
-
-  }, [selected, sourceTZ]);
+    if (sourceTZ == null || !selected || !interfaces.some(iface => iface.id === selected)) return;
+    setRefreshError(false);
+    const controller = new AbortController();
+    let timer;
+    let active = true;
+    let pending = false;
+    const load = async () => {
+      if (pending || !active) return;
+      pending = true;
+      setLoading(true);
+      try {
+        const res = await fetch('/api/vnstat/' + encodeURIComponent(selected), { signal: controller.signal, cache: 'no-store' });
+        if (!res.ok) throw new Error('HTTP ' + res.status);
+        const result = await res.json();
+        if (!result?.interfaces?.[0]?.traffic?.total || result.interfaces[0].name !== selected) throw new Error('Invalid interface data');
+        if (!active) return;
+        setData(result);
+        setLastFetched({ interface: selected, time: Date.now() });
+        setRefreshError(false);
+      } catch (error) {
+        if (active && error.name !== 'AbortError') setRefreshError(true);
+      } finally {
+        pending = false;
+        if (active) setLoading(false);
+      }
+    };
+    load();
+    // vnStat 自身决定采集周期；这里仅定时重读缓存数据，后台标签暂停请求。
+    if (autoRefresh) timer = window.setInterval(() => {
+      if (document.visibilityState === 'visible') load();
+    }, 60000);
+    return () => { active = false; controller.abort(); window.clearInterval(timer); };
+  }, [selected, sourceTZ, interfaces, autoRefresh, refreshIndex]);
 
   useEffect(() => {
     const handleUp = () => {
@@ -272,7 +318,7 @@ function App() {
     return () => window.removeEventListener('mouseup', handleUp);
   }, [tab]);
 
-  const ifaceInfo = data && data.interfaces ? data.interfaces[0] : null;
+  const ifaceInfo = data?.interfaces?.[0]?.name === selected ? data.interfaces[0] : null;
   const traffic = ifaceInfo ? ifaceInfo.traffic : null;
   const hourly = traffic && traffic.hour
     ? [...traffic.hour]
@@ -294,7 +340,7 @@ function App() {
     : [];
 
   const fivemin = traffic && traffic.fiveminute
-    ? traffic.fiveminute.slice(-10).reverse()
+    ? [...traffic.fiveminute].sort((a,b) => toDateFromVnstat(b.date,b.time) - toDateFromVnstat(a.date,a.time)).slice(0,10)
     : [];
 
   const pad = (n) => String(n).padStart(2, '0');
@@ -329,15 +375,15 @@ function App() {
 
   const getLabel = (row, type) => {
     if (type === 'hourly') {
-      return toDateFromVnstat(row.date, row.time).toLocaleString('en-US', {
+      return toDateFromVnstat(row.date, row.time).toLocaleString(locale, {
         month: 'short',
         day: '2-digit',
         hour: '2-digit',
-        hour12: true
+        hour12: false
       });
     }
-    if (type === 'daily') return toDateFromVnstat(row.date, row.time).toLocaleDateString('en-US', DATE_MED);
-    if (type === 'monthly') return toDateFromVnstat(row.date, row.time).toLocaleDateString('en-US', { year: 'numeric', month: 'short' });
+    if (type === 'daily') return toDateFromVnstat(row.date, row.time).toLocaleDateString(locale, DATE_MED);
+    if (type === 'monthly') return toDateFromVnstat(row.date, row.time).toLocaleDateString(locale, { year: 'numeric', month: 'short' });
     if (type === 'yearly') return `${row.date.year}`;
     return '';
   };
@@ -373,7 +419,7 @@ function App() {
       name: getLabel(row, type),
       RX: row.rx ? row.rx : 0,
       TX: row.tx ? row.tx : 0,
-      Total: row.rx && row.tx ? row.rx + row.tx : 0,
+      Total: (row.rx || 0) + (row.tx || 0),
       estimateRX: isEstimateTarget ? estimate.rx : null,
       estimateTX: isEstimateTarget ? estimate.tx : null,
       estimateTotal: isEstimateTarget ? estimate.total : null,
@@ -520,7 +566,7 @@ function App() {
                   flexShrink: 0,
                 }}
               />
-              <span className="text-gray-300">{labelMap[entry.dataKey] || entry.dataKey}:</span>
+              <span className="text-gray-300">{t(labelMap[entry.dataKey] || entry.dataKey)}:</span>
               <span className="text-white font-medium">{formatBytes(entry.value)}</span>
             </div>
           ))}
@@ -540,30 +586,27 @@ function App() {
   };
 
   return (
-    <div className="min-h-screen bg-gray-950 text-white mb-8">
-      <div className="container mx-auto px-4 py-8 max-w-xl w-full">
-        {/* Header */}
-        <div className="mb-8 text-center">
-          <h1 className="text-4xl font-bold mb-2 bg-gradient-to-r from-blue-400 to-purple-400 bg-clip-text text-transparent">
-            Network Traffic Dashboard
-          </h1>
-          <p className="text-gray-400">Monitor your network interface statistics in real-time</p>
-        </div>
-        <div className="mb-4 github">
-          <a className="github-icon" href="https://github.com/Kshitiz-b/vnstat-dashboard" target="_blank" rel="noreferrer">
-            <Github className="h-5 w-5" />
-            <span>Kshitiz-b</span>
-          </a>
-
-          <button
-            onClick={() => setSettingsOpen(prev => !prev)}
-            className={`settings-button ${settingsOpen ? "settings-button-active" : ""
-              }`}
-            title="Settings"
-            aria-label="Open settings"
-          >
-            <Settings className="h-5 w-5" />
-          </button>
+    <LanguageContext.Provider value={language}>
+    <div className="min-h-screen bg-gray-950 text-white dashboard">
+      <div className="container dashboard-shell">
+        <header className="dashboard-header">
+          <div className="dashboard-heading">
+            <Activity className="brand-icon" aria-hidden="true" />
+            <div><h1>{t('Network Traffic')}</h1><p>vnStat Dashboard</p></div>
+          </div>
+          <div className="header-actions">
+            <button className="settings-button" aria-label={t('Refresh')} title={t('Refresh')} disabled={loading || !selected} onClick={() => setRefreshIndex(n => n + 1)}><RefreshCw className="h-5 w-5" /></button>
+            <button className="settings-button" aria-label={t('Settings')} onClick={() => setSettingsOpen(true)}><Settings className="h-5 w-5" /></button>
+          </div>
+        </header>
+        <div className="interface-bar">
+          <label className="interface-select-label"><Server className="h-5 w-5" /><span className="interface-caption">{t('Interface')}</span>
+            <select aria-label={t('Interface')} className="settings-select" value={selected} disabled={ifaceLoading || !interfaces.length} onChange={e => setSelected(e.target.value)}>
+              {!interfaces.length && <option value="">{t('No interfaces found')}</option>}
+              {interfaces.map(iface => <option key={iface.id} value={iface.id}>{iface.alias ? iface.alias + ' (' + iface.id + ')' : iface.id}</option>)}
+            </select>
+          </label>
+          <span className="refresh-status" role="status">{loading ? t('Refreshing…') : refreshError ? t('Refresh failed') : lastFetched?.interface === selected ? t('Fetched') + ' ' + new Date(lastFetched.time).toLocaleTimeString(locale, {hour: '2-digit', minute: '2-digit', hour12: false}) : ''}</span>
         </div>
 
         <SettingsModal
@@ -589,11 +632,12 @@ function App() {
 
           theme={theme}
           setTheme={setTheme}
+          language={language} setLanguage={setLanguage}
+          autoRefresh={autoRefresh} setAutoRefresh={setAutoRefresh}
         />
 
         {/* Tab Navigation */}
-        <div className="mb-8">
-          <div className="overflow-x-auto no-scrollbar">
+        <nav className="dashboard-nav" aria-label={t('Time range')}>
             <div className="tab-bar">
               {TABS.map(t => {
                 const Icon = t.icon;
@@ -601,279 +645,163 @@ function App() {
                   <button
                     key={t.id}
                     onClick={() => setTab(t.id)}
+                    aria-pressed={t.id === tab}
                     className={`tab-button${t.id === tab ? ' active' : ''}`}
                   >
                     <Icon className="h-4 w-4" />
-                    {t.label}
+                    {translate(language, t.label)}
                   </button>
                 );
               })}
             </div>
-          </div>
-        </div>
+        </nav>
 
         {/* Main Content */}
-        <div className="bg-gray-900 rounded-xl border border-gray-800 overflow-hidden">
-          {loading ? (
+        <main className="dashboard-content">
+          {refreshError && <div className="refresh-warning" role="alert">{t(ifaceInfo ? 'Refresh failed; showing last available data' : 'Unable to load data')} <button onClick={() => setRefreshIndex(n => n + 1)}>{t('Retry')}</button></div>}
+          {(loading || ifaceLoading) && !ifaceInfo ? (
             <div className="flex items-center justify-center h-96">
               <div className="flex items-center gap-3">
                 <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-blue-500"></div>
-                <span className="text-gray-400">Loading network data...</span>
+                <span className="text-gray-400">{t('Loading network data...')}</span>
               </div>
             </div>
           ) : !ifaceInfo ? (
             <div className="flex items-center justify-center h-96">
               <div className="text-center">
                 <Server className="h-12 w-12 text-gray-500 mx-auto mb-4" />
-                <p className="text-gray-400">No data available for this interface</p>
+                <p className="text-gray-400">{t('No data available for this interface')}</p>
               </div>
             </div>
           ) : tab === "Summary" ? (
-            <div className="p-8">
-              <div className="mb-8">
-                <h2 className="text-2xl font-bold mb-6 flex items-center gap-3">
-                  <Activity className="h-6 w-6 text-blue-400" />
-                  {ifaceInfo.alias
-                    ? `${ifaceInfo.alias} (${ifaceInfo.name})`
-                    : ifaceInfo.name} Overview
-                </h2>
-
-                {/* Stats Grid */}
-                <div className="overview-grid grid grid-cols-1 xl:grid-cols-2 gap-4 mb-8 items-stretch">
-                  <div className="overview-card bg-gray-800 rounded-lg p-6 border border-gray-700">
-                    <div className="traffic-overview-layout grid grid-cols-1 md:grid-cols-2 gap-4 h-full">
-                      <div className="overview-subcard traffic-total-card bg-gray-900 rounded-md p-5 border border-gray-700 flex flex-col justify-center">
-                        <div className="flex items-center gap-2 mb-4">
-                          <Activity className="h-5 w-5 text-orange-400 shrink-0" />
-                          <span className="text-sm font-medium text-gray-400">Total Traffic</span>
-                        </div>
-                        <div className="overview-total-value text-4xl font-bold text-orange-400 leading-tight text-right">
-                          {formatBytes((traffic.total.rx || 0) + (traffic.total.tx || 0))}
-                        </div>
-                      </div>
-
-                      <div className="traffic-detail-stack grid grid-rows-2 gap-4 h-full">
-                        <div className="overview-subcard traffic-detail-card bg-gray-900 rounded-md p-4 border border-gray-700 flex items-center justify-between gap-4">
-                          <div className="flex items-center gap-2 min-w-0">
-                            <Download className="h-5 w-5 text-green-400 shrink-0" />
-                            <span className="text-sm font-medium text-gray-400">Received</span>
-                          </div>
-                          <div className="overview-detail-value text-xl font-bold text-green-400 leading-tight text-right">{formatBytes(traffic.total.rx)}</div>
-                        </div>
-
-                        <div className="overview-subcard traffic-detail-card bg-gray-900 rounded-md p-4 border border-gray-700 flex items-center justify-between gap-4">
-                          <div className="flex items-center gap-2 min-w-0">
-                            <Upload className="h-5 w-5 text-blue-400 shrink-0" />
-                            <span className="text-sm font-medium text-gray-400">Sent</span>
-                          </div>
-                          <div className="overview-detail-value text-xl font-bold text-blue-400 leading-tight text-right">{formatBytes(traffic.total.tx)}</div>
-                        </div>
-                      </div>
-                    </div>
-                  </div>
-
-                  <div className="overview-card bg-gray-800 rounded-lg p-6 border border-gray-700">
-                    <div className="time-overview-layout grid grid-cols-1 md:grid-cols-2 gap-4 h-full">
-                      <div className="overview-subcard time-detail-card bg-gray-900 rounded-md p-4 border border-gray-700">
-                        <div className="flex items-center gap-3 mb-4">
-                          <Calendar className="h-5 w-5 text-purple-400 shrink-0" />
-                          <span className="text-sm font-medium text-gray-400">Created</span>
-                        </div>
-                        <div className="overview-date-value text-lg font-semibold text-purple-400 leading-snug">
-                          {toDateFromVnstat(ifaceInfo.created.date, { hour: 0, minute: 0 }).toLocaleDateString('en-US', DATE_MED)}
-                        </div>
-                      </div>
-
-                      <div className="overview-subcard time-detail-card bg-gray-900 rounded-md p-4 border border-gray-700">
-                        <div className="flex items-center gap-3 mb-4">
-                          <Clock className="h-5 w-5 text-blue-400 shrink-0" />
-                          <span className="text-sm font-medium text-gray-400">Last Updated</span>
-                        </div>
-                        <div className="overview-date-value text-lg font-semibold text-blue-400 leading-snug">
-                          {toDateFromVnstat(ifaceInfo.updated.date, ifaceInfo.updated.time).toLocaleDateString('en-US', DATE_MED)}
-                        </div>
-                        <div className="text-sm text-gray-400 mt-1">
-                          {toDateFromVnstat(ifaceInfo.updated.date, ifaceInfo.updated.time).toLocaleTimeString('en-US', TIME_12)}
-                        </div>
-                      </div>
-                    </div>
-                  </div>
-                </div>
-              </div>
-
+            <div className="dashboard-section">
+              <Overview ifaceInfo={ifaceInfo} traffic={traffic} daily={daily} monthly={monthly} sourceTZ={sourceTZ} />
               {estimatesEnabled && (dailyEstimate || monthlyEstimate || yearlyEstimate) && (
                 <div className="mb-8">
                   <h3 className="text-xl font-semibold mb-4 flex items-center gap-2">
                     <TrendingUp className="h-5 w-5 text-orange-400" />
-                    Estimated Usage
+                    {t('Estimated Usage')}
                   </h3>
                   <div className="estimate-grid">
-                    <EstimateCard title="Today" estimate={dailyEstimate} />
-                    <EstimateCard title="This Month" estimate={monthlyEstimate} accent="text-purple-400" />
-                    <EstimateCard title="This Year" estimate={yearlyEstimate} accent="text-orange-400" />
+                    <EstimateCard title={t('Today')} estimate={dailyEstimate} />
+                    <EstimateCard title={t('This Month')} estimate={monthlyEstimate} accent="text-purple-400" />
+                    <EstimateCard title={t('This Year')} estimate={yearlyEstimate} accent="text-orange-400" />
                   </div>
                 </div>
               )}
 
-              {/* Recent Traffic Table */}
-              <div>
-                <h3 className="text-xl font-semibold mb-4 flex items-center gap-2">
-                  <TrendingUp className="h-5 w-5 text-blue-400" />
-                  Recent Traffic (5-minute intervals)
-                </h3>
-                <div className="overflow-x-auto">
-                  <table className="w-full border-collapse">
-                    <thead>
-                      <tr className="bg-gray-800">
-                        <th className="text-left p-4 font-medium text-gray-300 border-b border-gray-700">Date</th>
-                        <th className="text-left p-4 font-medium text-gray-300 border-b border-gray-700">Time</th>
-                        <th className="text-left p-4 font-medium text-gray-300 border-b border-gray-700">
-                          <div className="flex items-center gap-2">
-                            <Download className="h-4 w-4 text-green-400" />
-                            <span className="label-text">Received</span>
-                          </div>
-                        </th>
-                        <th className="text-left p-4 font-medium text-gray-300 border-b border-gray-700">
-                          <div className="flex items-center gap-2">
-                            <Upload className="h-4 w-4 text-blue-400" />
-                            <span className="label-text">Sent</span>
-                          </div>
-                        </th>
-                        <th className="text-left p-4 font-medium text-gray-300 border-b border-gray-700">
-                          <div className="flex items-center gap-2">
-                            <Activity className="h-4 w-4 text-orange-400" />
-                            <span className="label-text">Total</span>
-                          </div>
-                        </th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {fivemin.map((row, i) => (
-                        <tr key={i} className="hover:bg-gray-800 transition-colors">
-                          <td className="p-4 border-b border-gray-800 text-gray-300">
-                            {toDateFromVnstat(row.date, row.time).toLocaleDateString('en-US', DATE_MED)}
-                          </td>
-                          <td className="p-4 border-b border-gray-800 text-gray-300">
-                            {toDateFromVnstat(row.date, row.time).toLocaleTimeString('en-US', TIME_12)}
-                          </td>
-                          <td className="p-4 border-b border-gray-800 font-medium text-green-400">
-                            {formatBytes(row.rx)}
-                          </td>
-                          <td className="p-4 border-b border-gray-800 font-medium text-blue-400">
-                            {formatBytes(row.tx)}
-                          </td>
-                          <td className="p-4 border-b border-gray-800 font-medium text-orange-400">
-                            {formatBytes((row.rx || 0) + (row.tx || 0))}
-                          </td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
-              </div>
+              <RecentTable data={fivemin} />
             </div>
           ) : (
-            <div className="p-8">
+            <div className="dashboard-section">
               <h2 className="text-2xl font-bold mb-6 flex items-center gap-3">
                 <TrendingUp className="h-6 w-6 text-blue-400" />
-                {tab} Traffic Analysis
+                {t(tab)} · {t('Traffic Analysis')}
               </h2>
 
               <div className={`date-range-bar${isFilterDisabled ? ' disabled' : ''}`}>
                 <Calendar className="h-4 w-4 text-gray-400 shrink-0" />
                 {tab === 'Hourly' ? (
                   <>
-                    <input
+                    <label className="date-field"><span>{t('From')}</span><input
                       type="datetime-local"
                       className="date-range-input"
+                      aria-label={t('From')}
                       value={dateRanges.hourly?.from || ''}
                       min={filterBounds.hourly?.min}
                       max={filterBounds.hourly?.max}
                       disabled={isFilterDisabled}
                       onChange={(e) => setDateRanges(prev => ({ ...prev, hourly: { ...prev.hourly, from: e.target.value } }))}
-                    />
+                    /></label>
                     <span className="date-range-separator">&mdash;</span>
-                    <input
+                    <label className="date-field"><span>{t('To')}</span><input
                       type="datetime-local"
                       className="date-range-input"
+                      aria-label={t('To')}
                       value={dateRanges.hourly?.to || ''}
                       min={filterBounds.hourly?.min}
                       max={filterBounds.hourly?.max}
                       disabled={isFilterDisabled}
                       onChange={(e) => setDateRanges(prev => ({ ...prev, hourly: { ...prev.hourly, to: e.target.value } }))}
-                    />
+                    /></label>
                   </>
                 ) : tab === 'Monthly' ? (
                   <>
-                    <input
+                    <label className="date-field"><span>{t('From')}</span><input
                       type="month"
                       className="date-range-input"
+                      aria-label={t('From')}
                       value={dateRanges.monthly?.from || ''}
                       min={filterBounds.monthly?.min}
                       max={filterBounds.monthly?.max}
                       disabled={isFilterDisabled}
                       onChange={(e) => setDateRanges(prev => ({ ...prev, monthly: { ...prev.monthly, from: e.target.value } }))}
-                    />
+                    /></label>
                     <span className="date-range-separator">&mdash;</span>
-                    <input
+                    <label className="date-field"><span>{t('To')}</span><input
                       type="month"
                       className="date-range-input"
+                      aria-label={t('To')}
                       value={dateRanges.monthly?.to || ''}
                       min={filterBounds.monthly?.min}
                       max={filterBounds.monthly?.max}
                       disabled={isFilterDisabled}
                       onChange={(e) => setDateRanges(prev => ({ ...prev, monthly: { ...prev.monthly, to: e.target.value } }))}
-                    />
+                    /></label>
                   </>
                 ) : tab === 'Yearly' ? (
                   <>
-                    <input
+                    <label className="date-field"><span>{t('From')}</span><input
                       type="number"
                       className="date-range-input date-range-year"
+                      aria-label={t('From')}
                       value={dateRanges.yearly?.from || ''}
                       min={filterBounds.yearly?.min}
                       max={filterBounds.yearly?.max}
                       disabled={isFilterDisabled}
                       placeholder="From"
                       onChange={(e) => setDateRanges(prev => ({ ...prev, yearly: { ...prev.yearly, from: e.target.value } }))}
-                    />
+                    /></label>
                     <span className="date-range-separator">&mdash;</span>
-                    <input
+                    <label className="date-field"><span>{t('To')}</span><input
                       type="number"
                       className="date-range-input date-range-year"
+                      aria-label={t('To')}
                       value={dateRanges.yearly?.to || ''}
                       min={filterBounds.yearly?.min}
                       max={filterBounds.yearly?.max}
                       disabled={isFilterDisabled}
                       placeholder="To"
                       onChange={(e) => setDateRanges(prev => ({ ...prev, yearly: { ...prev.yearly, to: e.target.value } }))}
-                    />
+                    /></label>
                   </>
                 ) : (
                   <>
-                    <input
+                    <label className="date-field"><span>{t('From')}</span><input
                       type="date"
                       className="date-range-input"
+                      aria-label={t('From')}
                       value={dateRanges.daily?.from || ''}
                       min={filterBounds.daily?.min}
                       max={filterBounds.daily?.max}
                       disabled={isFilterDisabled}
                       onChange={(e) => setDateRanges(prev => ({ ...prev, daily: { ...prev.daily, from: e.target.value } }))}
-                    />
+                    /></label>
                     <span className="date-range-separator">&mdash;</span>
-                    <input
+                    <label className="date-field"><span>{t('To')}</span><input
                       type="date"
                       className="date-range-input"
+                      aria-label={t('To')}
                       value={dateRanges.daily?.to || ''}
                       min={filterBounds.daily?.min}
                       max={filterBounds.daily?.max}
                       disabled={isFilterDisabled}
                       onChange={(e) => setDateRanges(prev => ({ ...prev, daily: { ...prev.daily, to: e.target.value } }))}
-                    />
+                    /></label>
                   </>
                 )}
                 {isFilterDisabled ? (
-                  <span className="date-range-hint">Not enough data to filter</span>
+                  <span className="date-range-hint">{t('Not enough data to filter')}</span>
                 ) : (
                   <button
                     className="date-range-btn date-range-btn-reset"
@@ -887,18 +815,32 @@ function App() {
                       setDragVisualTo(null);
                     }}
                   >
-                    Reset
+                    {t('Reset')}
                   </button>
                 )}
               </div>
 
-              <div className={`bg-gray-800 rounded-lg p-6 border border-gray-700${dragVisualFrom != null ? ' select-none' : ''}`}>
-                <ResponsiveContainer width="100%" height={400}>
+              {!isFilterDisabled && <div className="quick-ranges">
+                {(tab === 'Hourly' ? [6, 12, 24] : tab === 'Daily' ? [7, 30, 90] : tab === 'Monthly' ? [3, 6, 12] : [3, 5, 10]).map(count => (
+                  <button key={count} onClick={() => {
+                    const rows = {Hourly: hourly, Daily: daily, Monthly: monthly, Yearly: yearly}[tab];
+                    const displayDate = row => {
+                      const d = toDateFromVnstat(row.date, row.time);
+                      return tab === 'Hourly' ? toLocalDatetime(d) : tab === 'Daily' ? toLocalDate(d) : tab === 'Monthly' ? toLocalMonth(d) : String(row.date.year);
+                    };
+                    const newest = rows[0];
+                    const oldest = rows[Math.min(count, rows.length)-1];
+                    if (newest && oldest) setDateRanges(prev => ({...prev, [tab.toLowerCase()]: {from: displayDate(oldest), to: displayDate(newest)}}));
+                  }}>{t('Recent')} {count} {t({Hourly:'hours', Daily:'days', Monthly:'months', Yearly:'years'}[tab])}</button>
+                ))}
+              </div>}
+              <div className={`chart-panel bg-gray-800 rounded-lg border border-gray-700${dragVisualFrom != null ? ' select-none' : ''}`}>
+                <ResponsiveContainer width="100%" height={compact ? 250 : 360}>
                   <LineChart
                     data={graphData(tabData, tab.toLowerCase(), getChartEstimate())}
-                    margin={{ top: 20, right: 30, left: 20, bottom: 5 }}
+                    margin={{ top: 12, right: compact ? 10 : 24, left: 0, bottom: 5 }}
                     onMouseDown={(e) => {
-                      if (!isFilterDisabled && e?.activeTooltipIndex != null && currentGraphData.length > 0) {
+                      if (!compact && !isFilterDisabled && e?.activeTooltipIndex != null && currentGraphData.length > 0) {
                         dragRef.current.from = e.activeTooltipIndex;
                         dragRef.current.to = e.activeTooltipIndex;
                         setDragVisualFrom(e.activeTooltipIndex);
@@ -906,7 +848,7 @@ function App() {
                       }
                     }}
                     onMouseMove={(e) => {
-                      if (!isFilterDisabled && dragRef.current.from != null && e?.activeTooltipIndex != null) {
+                      if (!compact && !isFilterDisabled && dragRef.current.from != null && e?.activeTooltipIndex != null) {
                         dragRef.current.to = e.activeTooltipIndex;
                         setDragVisualTo(e.activeTooltipIndex);
                       }
@@ -916,16 +858,18 @@ function App() {
                     <CartesianGrid strokeDasharray="3 3" stroke={chartColors.grid} />
                     <XAxis
                       dataKey="name"
+                      minTickGap={compact ? 32 : 24}
+                      tickFormatter={label => compact ? label.replace(/^\d{4}年/, '').replace(/^\d{4}[/-]/, '') : label}
                       stroke={chartColors.axis}
-                      fontSize={12}
+                      fontSize={compact ? 10 : 12}
                       tickLine={false}
                     />
                     <YAxis
-                      tickFormatter={formatBytes}
+                      tickFormatter={value => compact ? formatBytes(value).replace(' ', '') : formatBytes(value)}
                       stroke={chartColors.axis}
-                      fontSize={12}
+                      fontSize={compact ? 10 : 12}
                       tickLine={false}
-                      width={80}
+                      width={compact ? 54 : 80}
                     />
                     <Tooltip content={<CustomTooltip />} />
                     {graphSeries
@@ -937,9 +881,9 @@ function App() {
                           dataKey={series.dataKey}
                           stroke={series.stroke}
                           strokeWidth={series.strokeWidth}
-                          dot={series.dot}
+                          dot={compact && !series.dataKey.startsWith('estimate') ? false : series.dot}
                           activeDot={series.activeDot}
-                          animationDuration={1500}
+                          isAnimationActive={false}
                           animationEasing="ease-out"
                         />
                       ))}
@@ -957,164 +901,23 @@ function App() {
                 </ResponsiveContainer>
               </div>
 
-              {/* Summary Stats */}
-              {tab === 'Hourly' && hasActiveFilter && (
-                <div className="mt-6 bg-gray-800 rounded-lg p-6 border border-gray-700">
-                  <h4 className="text-lg font-semibold mb-2 text-purple-400">Range Total</h4>
-                  <div className="flex flex-col sm:flex-row gap-4">
-                    <div className="flex flex-col bg-gray-900 rounded-md p-4 border border-gray-700 min-w-[120px] items-center">
-                      <span className="text-sm text-gray-400 mb-1">Download:</span>
-                      <span className="text-xl font-bold text-green-400 ml-2">{formatBytes(currentRangeTotal.rx)}</span>
-                    </div>
-                    <div className="flex flex-col bg-gray-900 rounded-md p-4 border border-gray-700 min-w-[120px] items-center">
-                      <span className="text-sm text-gray-400 mb-1">Upload:</span>
-                      <span className="text-xl font-bold text-blue-400 ml-2">{formatBytes(currentRangeTotal.tx)}</span>
-                    </div>
-                    <div className="flex flex-col bg-gray-900 rounded-md p-4 border border-gray-700 min-w-[120px] items-center">
-                      <span className="text-sm text-gray-400 mb-1">Total:</span>
-                      <span className="text-xl font-bold text-orange-400 ml-2">{formatBytes((currentRangeTotal.rx || 0) + (currentRangeTotal.tx || 0))}</span>
-                    </div>
-                  </div>
-                </div>
-              )}
-
-              {tab === 'Daily' && daily.length > 0 && (
-                <div className="mt-6 bg-gray-800 rounded-lg p-6 border border-gray-700">
-                  <h4 className="text-lg font-semibold mb-2 text-blue-400">Today's Usage</h4>
-                  <div className="flex flex-col sm:flex-row gap-4">
-                    <div className="flex flex-col bg-gray-900 rounded-md p-4 border border-gray-700 min-w-[120px] items-center">
-                      <span className="text-sm text-gray-400 mb-1">Download:</span>
-                      <span className="text-xl font-bold text-green-400 ml-2">{formatBytes(daily[0].rx)}</span>
-                    </div>
-                    <div className="flex flex-col bg-gray-900 rounded-md p-4 border border-gray-700 min-w-[120px] items-center">
-                      <span className="text-sm text-gray-400 mb-1">Upload:</span>
-                      <span className="text-xl font-bold text-blue-400 ml-2">{formatBytes(daily[0].tx)}</span>
-                    </div>
-                    <div className="flex flex-col bg-gray-900 rounded-md p-4 border border-gray-700 min-w-[120px] items-center">
-                      <span className="text-sm text-gray-400 mb-1">Total:</span>
-                      <span className="text-xl font-bold text-orange-400 ml-2">{formatBytes((daily[0].rx || 0) + (daily[0].tx || 0))}</span>
-                    </div>
-                    {estimatesEnabled && dailyEstimate && (
-                      <div className="flex flex-col bg-gray-900 rounded-md p-4 border border-gray-700 min-w-[120px] items-center">
-                        <span className="text-sm text-gray-400 mb-1">Estimate:</span>
-                        <span className="text-xl font-bold text-yellow-400 ml-2">{formatBytes(dailyEstimate.total)}</span>
-                      </div>
-                    )}
-                  </div>
-                </div>
-              )}
-
-              {tab === 'Daily' && hasActiveFilter && (
-                <div className="mt-6 bg-gray-800 rounded-lg p-6 border border-gray-700">
-                  <h4 className="text-lg font-semibold mb-2 text-purple-400">Range Total</h4>
-                  <div className="flex flex-col sm:flex-row gap-4">
-                    <div className="flex flex-col bg-gray-900 rounded-md p-4 border border-gray-700 min-w-[120px] items-center">
-                      <span className="text-sm text-gray-400 mb-1">Download:</span>
-                      <span className="text-xl font-bold text-green-400 ml-2">{formatBytes(currentRangeTotal.rx)}</span>
-                    </div>
-                    <div className="flex flex-col bg-gray-900 rounded-md p-4 border border-gray-700 min-w-[120px] items-center">
-                      <span className="text-sm text-gray-400 mb-1">Upload:</span>
-                      <span className="text-xl font-bold text-blue-400 ml-2">{formatBytes(currentRangeTotal.tx)}</span>
-                    </div>
-                    <div className="flex flex-col bg-gray-900 rounded-md p-4 border border-gray-700 min-w-[120px] items-center">
-                      <span className="text-sm text-gray-400 mb-1">Total:</span>
-                      <span className="text-xl font-bold text-orange-400 ml-2">{formatBytes((currentRangeTotal.rx || 0) + (currentRangeTotal.tx || 0))}</span>
-                    </div>
-                  </div>
-                </div>
-              )}
-
-              {tab === 'Monthly' && monthly.length > 0 && (
-                <div className="mt-6 bg-gray-800 rounded-lg p-6 border border-gray-700">
-                  <h4 className="text-lg font-semibold mb-2 text-blue-400">This Month's Usage</h4>
-                  <div className="flex flex-col sm:flex-row gap-4">
-                    <div className="flex flex-col bg-gray-900 rounded-md p-4 border border-gray-700 min-w-[120px] items-center">
-                      <span className="text-sm text-gray-400">Download:</span>
-                      <span className="text-xl font-bold text-green-400 ml-2">{formatBytes(monthly[0].rx)}</span>
-                    </div>
-                    <div className="flex flex-col bg-gray-900 rounded-md p-4 border border-gray-700 min-w-[120px] items-center">
-                      <span className="text-sm text-gray-400">Upload:</span>
-                      <span className="text-xl font-bold text-blue-400 ml-2">{formatBytes(monthly[0].tx)}</span>
-                    </div>
-                    <div className="flex flex-col bg-gray-900 rounded-md p-4 border border-gray-700 min-w-[120px] items-center">
-                      <span className="text-sm text-gray-400">Total:</span>
-                      <span className="text-xl font-bold text-orange-400 ml-2">{formatBytes((monthly[0].rx || 0) + (monthly[0].tx || 0))}</span>
-                    </div>
-                    {estimatesEnabled && monthlyEstimate && (
-                      <div className="flex flex-col bg-gray-900 rounded-md p-4 border border-gray-700 min-w-[120px] items-center">
-                        <span className="text-sm text-gray-400">Estimate:</span>
-                        <span className="text-xl font-bold text-yellow-400 ml-2">{formatBytes(monthlyEstimate.total)}</span>
-                      </div>
-                    )}
-                  </div>
-                </div>
-              )}
-
-              {tab === 'Monthly' && hasActiveFilter && (
-                <div className="mt-6 bg-gray-800 rounded-lg p-6 border border-gray-700">
-                  <h4 className="text-lg font-semibold mb-2 text-purple-400">Range Total</h4>
-                  <div className="flex flex-col sm:flex-row gap-4">
-                    <div className="flex flex-col bg-gray-900 rounded-md p-4 border border-gray-700 min-w-[120px] items-center">
-                      <span className="text-sm text-gray-400">Download:</span>
-                      <span className="text-xl font-bold text-green-400 ml-2">{formatBytes(currentRangeTotal.rx)}</span>
-                    </div>
-                    <div className="flex flex-col bg-gray-900 rounded-md p-4 border border-gray-700 min-w-[120px] items-center">
-                      <span className="text-sm text-gray-400">Upload:</span>
-                      <span className="text-xl font-bold text-blue-400 ml-2">{formatBytes(currentRangeTotal.tx)}</span>
-                    </div>
-                    <div className="flex flex-col bg-gray-900 rounded-md p-4 border border-gray-700 min-w-[120px] items-center">
-                      <span className="text-sm text-gray-400">Total:</span>
-                      <span className="text-xl font-bold text-orange-400 ml-2">{formatBytes((currentRangeTotal.rx || 0) + (currentRangeTotal.tx || 0))}</span>
-                    </div>
-                  </div>
-                </div>
-              )}
-
-              {tab === 'Yearly' && yearly.length > 0 && (
-                <div className="mt-6 bg-gray-800 rounded-lg p-6 border border-gray-700">
-                  <h4 className="text-lg font-semibold mb-2 text-blue-400">This Year's Usage</h4>
-                  <div className="flex flex-col sm:flex-row gap-4">
-                    <div className="flex flex-col bg-gray-900 rounded-md p-4 border border-gray-700 min-w-[120px] items-center">
-                      <span className="text-sm text-gray-400">Download:</span>
-                      <span className="text-xl font-bold text-green-400 ml-2">{formatBytes(yearly[0].rx)}</span>
-                    </div>
-                    <div className="flex flex-col bg-gray-900 rounded-md p-4 border border-gray-700 min-w-[120px] items-center">
-                      <span className="text-sm text-gray-400">Upload:</span>
-                      <span className="text-xl font-bold text-blue-400 ml-2">{formatBytes(yearly[0].tx)}</span>
-                    </div>
-                    <div className="flex flex-col bg-gray-900 rounded-md p-4 border border-gray-700 min-w-[120px] items-center">
-                      <span className="text-sm text-gray-400">Total:</span>
-                      <span className="text-xl font-bold text-orange-400 ml-2">{formatBytes((yearly[0].rx || 0) + (yearly[0].tx || 0))}</span>
-                    </div>
-                    {estimatesEnabled && yearlyEstimate && (
-                      <div className="flex flex-col bg-gray-900 rounded-md p-4 border border-gray-700 min-w-[120px] items-center">
-                        <span className="text-sm text-gray-400">Estimate:</span>
-                        <span className="text-xl font-bold text-yellow-400 ml-2">{formatBytes(yearlyEstimate.total)}</span>
-                      </div>
-                    )}
-                  </div>
-                </div>
-              )}
-
-              {tab === 'Yearly' && hasActiveFilter && (
-                <div className="mt-6 bg-gray-800 rounded-lg p-6 border border-gray-700">
-                  <h4 className="text-lg font-semibold mb-2 text-purple-400">Range Total</h4>
-                  <div className="flex flex-col sm:flex-row gap-4">
-                    <div className="flex flex-col bg-gray-900 rounded-md p-4 border border-gray-700 min-w-[120px] items-center">
-                      <span className="text-sm text-gray-400">Download:</span>
-                      <span className="text-xl font-bold text-green-400 ml-2">{formatBytes(currentRangeTotal.rx)}</span>
-                    </div>
-                    <div className="flex flex-col bg-gray-900 rounded-md p-4 border border-gray-700 min-w-[120px] items-center">
-                      <span className="text-sm text-gray-400">Upload:</span>
-                      <span className="text-xl font-bold text-blue-400 ml-2">{formatBytes(currentRangeTotal.tx)}</span>
-                    </div>
-                    <div className="flex flex-col bg-gray-900 rounded-md p-4 border border-gray-700 min-w-[120px] items-center">
-                      <span className="text-sm text-gray-400">Total:</span>
-                      <span className="text-xl font-bold text-orange-400 ml-2">{formatBytes((currentRangeTotal.rx || 0) + (currentRangeTotal.tx || 0))}</span>
-                    </div>
-                  </div>
-                </div>
-              )}
+              {tab !== 'Hourly' && ({Daily:daily, Monthly:monthly, Yearly:yearly}[tab]?.length > 0) && (() => {
+                const row = {Daily: daily, Monthly: monthly, Yearly: yearly}[tab][0];
+                const estimate = {Daily: dailyEstimate, Monthly: monthlyEstimate, Yearly: yearlyEstimate}[tab];
+                return <div className="period-panel"><h3>{t('Latest recorded period')} · {getLabel(row, tab.toLowerCase())}</h3>
+                  <div className="metric-row">
+                    <div><span>{t('Received')}</span><strong className="text-green-400">{formatBytes(row.rx)}</strong></div>
+                    <div><span>{t('Sent')}</span><strong className="text-blue-400">{formatBytes(row.tx)}</strong></div>
+                    <div><span>{t('Total')}</span><strong className="text-orange-400">{formatBytes((row.rx || 0) + (row.tx || 0))}</strong></div>
+                    {estimatesEnabled && estimate && <div><span>{t('Estimate')}</span><strong className="text-yellow-400">{formatBytes(estimate.total)}</strong></div>}
+                  </div></div>;
+              })()}
+              {hasActiveFilter && <div className="period-panel"><h3>{t('Range Total')}</h3>
+                <div className="metric-row">
+                  <div><span>{t('Received')}</span><strong className="text-green-400">{formatBytes(currentRangeTotal.rx)}</strong></div>
+                  <div><span>{t('Sent')}</span><strong className="text-blue-400">{formatBytes(currentRangeTotal.tx)}</strong></div>
+                  <div><span>{t('Total')}</span><strong className="text-orange-400">{formatBytes(currentRangeTotal.rx + currentRangeTotal.tx)}</strong></div>
+                </div></div>}
               <div>
                 {tab === 'Hourly' && <HourlyTable data={filteredHourly} />}
                 {tab === 'Daily' && <DailyTable data={filteredDaily} />}
@@ -1123,9 +926,11 @@ function App() {
               </div>
             </div>
           )}
-        </div>
+        </main>
+        <footer className="dashboard-footer"><a className="github-icon" href="https://github.com/Kshitiz-b/vnstat-dashboard" target="_blank" rel="noreferrer"><Github className="h-4 w-4" /> {t('Original project')} · Kshitiz-b</a><span>MIT · v0.1.0</span></footer>
       </div>
     </div>
+    </LanguageContext.Provider>
   );
 }
 

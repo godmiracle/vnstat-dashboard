@@ -1,222 +1,46 @@
 import { useState } from 'react';
-import { Clock, Calendar, Download, Upload, BarChart, LineChart, Activity, ChevronDown, ChevronUp } from 'lucide-react';
+import { TrendingUp, Download, Upload, Activity } from 'lucide-react';
 import { toDateFromVnstat } from '../utils/timezone';
+import { formatBytes } from '../utils/format';
+import { useLanguage } from '../utils/language';
 
-const TrafficTable = ({ title, icon, data, headers, initialCount }) => {
+export function TrafficTable({ title, data, period, initialCount = 10 }) {
   const [expanded, setExpanded] = useState(false);
-  const hasMore = initialCount && data.length > initialCount;
-  const visibleData = hasMore && !expanded ? data.slice(0, initialCount) : data;
-
-  return (
-    <div>
-      <h3 className="text-xl font-semibold mb-4 flex items-center gap-2">
-        {icon}
-        {title}
-      </h3>
-      <div className="overflow-x-auto">
-        <table className="w-full border-collapse">
-          <thead>
-            <tr className="bg-gray-800">
-              {headers.map((header, i) => (
-                <th key={i} className="text-left p-4 font-medium text-gray-300 border-b border-gray-700">
-                  <div className="flex items-center gap-2">
-                    {header.icon}
-                    <span className="label-text">{header.label}</span>
-                  </div>
-                </th>
-              ))}
-            </tr>
-          </thead>
-          <tbody>
-            {visibleData.map((row, i) => (
-              <tr key={i} className="hover:bg-gray-800 transition-colors">
-                {headers.map((header, j) => (
-                  <td
-                    key={j}
-                    className={`p-4 border-b border-gray-800 text-gray-300 ${header.className || ''}`.trim()}
-                  >
-                    {header.render(row)}
-                  </td>
-                ))}
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
-      {hasMore && (
-        <button
-          onClick={() => setExpanded(!expanded)}
-          className="mt-3 table-expand-btn"
-        >
-          {expanded ? (
-            <>Show less <ChevronUp className="inline h-3.5 w-3.5" /></>
-          ) : (
-            <>Show all {data.length} entries <ChevronDown className="inline h-3.5 w-3.5" /></>
-          )}
-        </button>
-      )}
+  const { t, locale } = useLanguage();
+  const timestamp = period === 'hour' || period === 'five';
+  const visible = expanded ? data : data.slice(0, initialCount);
+  const date = row => {
+    const d = toDateFromVnstat(row.date, row.time);
+    if (period === 'year') return String(row.date.year);
+    return d.toLocaleDateString(locale, {year:'numeric', month:'2-digit', ...(period === 'month' ? {} : {day:'2-digit'})});
+  };
+  const time = row => toDateFromVnstat(row.date, row.time).toLocaleTimeString(locale, {hour:'2-digit', minute:'2-digit', hour12:false});
+  return <section className="traffic-list">
+    <h3><TrendingUp className="h-5 w-5 text-blue-400" />{t(title)}</h3>
+    <div className="traffic-table-wrap">
+      <table className="traffic-table">
+        <thead><tr>
+          <th scope="col">{t(period === 'month' ? 'Month' : period === 'year' ? 'Year' : 'Date')} {timestamp && <span className="compact-time">/ {t('Time')}</span>}</th>
+          {timestamp && <th scope="col" className="wide-time">{t('Time')}</th>}
+          <th scope="col"><Download className="h-4 w-4 text-green-400" />{t('Received')}</th>
+          <th scope="col"><Upload className="h-4 w-4 text-blue-400" />{t('Sent')}</th>
+          <th scope="col"><Activity className="h-4 w-4 text-orange-400" />{t('Total')}</th>
+        </tr></thead>
+        <tbody>{visible.map((row,i) => <tr key={i}>
+          <td><span>{date(row)}</span>{timestamp && <span className="compact-time compact-time-value">{time(row)}</span>}</td>
+          {timestamp && <td className="wide-time">{time(row)}</td>}
+          <td className="text-green-400">{formatBytes(row.rx)}</td>
+          <td className="text-blue-400">{formatBytes(row.tx)}</td>
+          <td className="text-orange-400">{formatBytes((row.rx || 0) + (row.tx || 0))}</td>
+        </tr>)}</tbody>
+      </table>
+      {!visible.length && <p className="empty-records">{t('No records')}</p>}
     </div>
-  );
-};
-
-const formatBytes = (bytes) => {
-  if (!bytes || bytes === 0) return '0 B';
-  const k = 1024;
-  const sizes = ['B', 'KB', 'MB', 'GB', 'TB'];
-  const i = Math.floor(Math.log(bytes) / Math.log(k));
-  return `${parseFloat((bytes / Math.pow(k, i)).toFixed(2))} ${sizes[i]}`;
-};
-
-const HourlyTable = ({ data }) => {
-  const sortedData = [...data]
-    .filter((row) => row.rx || row.tx)
-    .sort((a, b) => toDateFromVnstat(b.date, b.time) - toDateFromVnstat(a.date, a.time))
-    .slice(0, 24); // last 24 hours
-
-  return (
-    <TrafficTable
-      title="Hourly Traffic"
-      icon={<Clock className="h-5 w-5 text-blue-400" />}
-      data={sortedData}
-      headers={[
-        {
-          label: 'Date',
-          render: (row) =>
-            toDateFromVnstat(row.date, row.time).toLocaleDateString('en-US', {
-              year: 'numeric',
-              month: 'short',
-              day: '2-digit',
-            }),
-        },
-        {
-          label: 'Time',
-          render: (row) =>
-            toDateFromVnstat(row.date, row.time).toLocaleTimeString('en-US', {
-              hour: '2-digit',
-              minute: '2-digit',
-              hour12: true,
-            }),
-        },
-        {
-          label: 'Received',
-          icon: <Download className="h-4 w-4 text-green-400" />,
-          className: 'font-medium text-green-400',
-          render: (row) => formatBytes(row.rx),
-        },
-        {
-          label: 'Sent',
-          icon: <Upload className="h-4 w-4 text-blue-400" />,
-          className: 'font-medium text-blue-400',
-          render: (row) => formatBytes(row.tx),
-        },
-        {
-          label: 'Total',
-          icon: <Activity className="h-4 w-4 text-orange-400" />,
-          className: 'font-medium text-orange-400',
-          render: (row) => formatBytes((row.rx || 0) + (row.tx || 0)),
-        },
-      ]}
-    />
-  );
-};
-
-const DailyTable = ({ data }) => (
-  <TrafficTable
-    title="Daily Traffic"
-    icon={<Calendar className="h-5 w-5 text-green-400" />}
-    data={data}
-    initialCount={10}
-    headers={[
-      { label: 'Date',
-          render: (row) =>
-            toDateFromVnstat(row.date, row.time).toLocaleDateString('en-US', {
-              year: 'numeric',
-              month: 'short',
-              day: '2-digit',
-            }), },
-      {
-        label: 'Received',
-        icon: <Download className="h-4 w-4 text-green-400" />,
-        className: 'font-medium text-green-400',
-        render: (row) => formatBytes(row.rx),
-      },
-      {
-        label: 'Sent',
-        icon: <Upload className="h-4 w-4 text-blue-400" />,
-        className: 'font-medium text-blue-400',
-        render: (row) => formatBytes(row.tx),
-      },
-      {
-        label: 'Total',
-        icon: <Activity className="h-4 w-4 text-orange-400" />,
-        className: 'font-medium text-orange-400',
-        render: (row) => formatBytes((row.rx || 0) + (row.tx || 0)),
-      },
-    ]}
-  />
-);
-
-const MonthlyTable = ({ data }) => (
-  <TrafficTable
-    title="Monthly Traffic"
-    icon={<BarChart className="h-5 w-5 text-purple-400" />}
-    data={data}
-    initialCount={10}
-    headers={[
-      { label: 'Month', render: (row) =>
-            toDateFromVnstat(row.date, row.time).toLocaleDateString('en-US', {
-              year: 'numeric',
-              month: 'short',
-            }), },
-      {
-        label: 'Received',
-        icon: <Download className="h-4 w-4 text-green-400" />,
-        className: 'font-medium text-green-400',
-        render: (row) => formatBytes(row.rx),
-      },
-      {
-        label: 'Sent',
-        icon: <Upload className="h-4 w-4 text-blue-400" />,
-        className: 'font-medium text-blue-400',
-        render: (row) => formatBytes(row.tx),
-      },
-      {
-        label: 'Total',
-        icon: <Activity className="h-4 w-4 text-orange-400" />,
-        className: 'font-medium text-orange-400',
-        render: (row) => formatBytes((row.rx || 0) + (row.tx || 0)),
-      },
-    ]}
-  />
-);
-
-const YearlyTable = ({ data }) => (
-  <TrafficTable
-    title="Yearly Traffic"
-    icon={<LineChart className="h-5 w-5 text-orange-400" />}
-    data={data}
-    headers={[
-      { label: 'Year', render: (row) => `${row.date.year}` },
-      {
-        label: 'Received',
-        icon: <Download className="h-4 w-4 text-green-400" />,
-        className: 'font-medium text-green-400',
-        render: (row) => formatBytes(row.rx),
-      },
-      {
-        label: 'Sent',
-        icon: <Upload className="h-4 w-4 text-blue-400" />,
-        className: 'font-medium text-blue-400',
-        render: (row) => formatBytes(row.tx),
-      },
-      {
-        label: 'Total',
-        icon: <Activity className="h-4 w-4 text-orange-400" />,
-        className: 'font-medium text-orange-400',
-        render: (row) => formatBytes((row.rx || 0) + (row.tx || 0)),
-      },
-    ]}
-  />
-);
-
-export { HourlyTable, DailyTable, MonthlyTable, YearlyTable };
+    {data.length > initialCount && <button className="table-expand-btn mt-3" aria-expanded={expanded} onClick={() => setExpanded(v => !v)}>{expanded ? t('Show less') : t('Show all') + ' ' + data.length + ' ' + t('entries')}</button>}
+  </section>;
+}
+export const RecentTable = ({data}) => <TrafficTable title="Recent Traffic (5-minute intervals)" period="five" data={data} />;
+export const HourlyTable = ({data}) => <TrafficTable title="Hourly Traffic" period="hour" initialCount={24} data={data} />;
+export const DailyTable = ({data}) => <TrafficTable title="Daily Traffic" period="day" data={data} />;
+export const MonthlyTable = ({data}) => <TrafficTable title="Monthly Traffic" period="month" data={data} />;
+export const YearlyTable = ({data}) => <TrafficTable title="Yearly Traffic" period="year" data={data} />;

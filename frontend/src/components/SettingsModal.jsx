@@ -1,4 +1,5 @@
 import { useEffect } from "react";
+import { useLanguage, translate } from '../utils/language';
 import { X, Settings, Network, Clock, Sun, Moon, Monitor } from "lucide-react";
 
 export default function SettingsModal({
@@ -23,8 +24,9 @@ export default function SettingsModal({
     tabs,
 
     theme,
-    setTheme,
+    setTheme, language, setLanguage, autoRefresh, setAutoRefresh,
 }) {
+    const { t } = useLanguage();
         useEffect(() => {
         if (!isOpen) return;
 
@@ -55,16 +57,16 @@ export default function SettingsModal({
 
     return (
         <div className="settings-overlay" onClick={onClose}>
-            <div className="settings-modal" onClick={(e) => e.stopPropagation()}>
+            <div className="settings-modal" role="dialog" aria-modal="true" aria-labelledby="settings-title" onClick={(e) => e.stopPropagation()}>
 
                 <div className="settings-header">
                     <div className="settings-header-title">
                         <Settings className="icon icon-accent" />
-                        <h2>Settings</h2>
+                        <h2 id="settings-title">{t('Settings')}</h2>
                     </div>
                     <button
                     onClick={onClose}
-                    className="settings-close-button"
+                    className="settings-close-button" aria-label={t('Close')}
                     >
                     <X className="icon icon-accent" />
                 </button>
@@ -72,19 +74,29 @@ export default function SettingsModal({
                 
 
                 <div className="settings-body">
+                    <div className="settings-section">
+                        <label className="settings-row">{t('Language')}
+                            <select className="settings-select" value={language} onChange={e => setLanguage(e.target.value)}>
+                               <option value="zh">简体中文</option><option value="en">English</option>
+                            </select>
+                        </label>
+                        <label className="settings-checkbox-row mt-3">
+                            <input type="checkbox" checked={autoRefresh} onChange={e => setAutoRefresh(e.target.checked)} />{t('Auto refresh')}
+                        </label>
+                    </div>
 
                     {/* Interface Section */}
                     <div className="settings-section">
                         <div className="settings-section-title">
                             <Network className="icon icon-accent" />
-                            <h3>Interface</h3>
+                            <h3>{t('Interface')}</h3>
                         </div>
 
                         <p className="settings-help-text">
-                            Select the network interface to monitor.
+                            {t('Select the network interface to monitor.')}
                         </p>
                         {ifaceLoading ? (
-                            <span className="settings-loading-text">Loading…</span>
+                            <span className="settings-loading-text">{t('Loading…')}</span>
                         ) : (
                             <select
                                 value={selected}
@@ -99,7 +111,7 @@ export default function SettingsModal({
                                         </option>
                                     ))
                                 ) : (
-                                    <option disabled>No interfaces found</option>
+                                    <option disabled>{t('No interfaces found')}</option>
                                 )}
                             </select>
                         )}
@@ -109,7 +121,7 @@ export default function SettingsModal({
                     <div className="settings-section">
                         <div className="settings-section-title">
                             <Clock className="icon icon-muted" />
-                            <span className="settings-eyebrow">View</span>
+                            <span className="settings-eyebrow">{t('View')}</span>
                         </div>
 
                         <div className="settings-row">
@@ -118,8 +130,8 @@ export default function SettingsModal({
                                 onChange={e => setConfig(prev => ({ ...prev, mode: e.target.value }))}
                                 className="settings-select"
                             >
-                                <option value="last">Last view</option>
-                                <option value="fixed">Fixed view</option>
+                                <option value="last">{t('Last view')}</option>
+                                <option value="fixed">{t('Fixed view')}</option>
                             </select>
 
                             {config.mode === 'fixed' && (
@@ -129,7 +141,7 @@ export default function SettingsModal({
                                     className="settings-select"
                                 >
                                     {tabs.map(t => (
-                                        <option key={t.id} value={t.id}>{t.label}</option>
+                                        <option key={t.id} value={t.id}>{translate(language, t.label)}</option>
                                     ))}
                                 </select>
                             )}
@@ -139,7 +151,7 @@ export default function SettingsModal({
                     {/* Display Settings */}
                     <div className="settings-section">
                         <label className="settings-eyebrow settings-eyebrow-block">
-                            Display Settings
+                            {t('Display Settings')}
                         </label>
 
                         <label className="settings-checkbox-row">
@@ -153,13 +165,13 @@ export default function SettingsModal({
                                     }))
                                 }
                             />
-                            Show Estimates
+                            {t('Show Estimates')}
                         </label>
                     </div>
 
                     {/* Graph Series */}
                     <div className="settings-section">
-                        <h4 className="settings-subheading">Graph Series</h4>
+                        <h4 className="settings-subheading">{t('Graph Series')}</h4>
 
                         <div className="settings-checkbox-list">
 
@@ -171,7 +183,7 @@ export default function SettingsModal({
                                         updateGraphSeries('rx', e.target.checked)
                                     }
                                 />
-                                RX
+                                {t('RX')}
                             </label>
 
                             <label className="settings-checkbox-row">
@@ -182,7 +194,7 @@ export default function SettingsModal({
                                         updateGraphSeries('tx', e.target.checked)
                                     }
                                 />
-                                TX
+                                {t('TX')}
                             </label>
 
                             <label className="settings-checkbox-row">
@@ -193,7 +205,7 @@ export default function SettingsModal({
                                         updateGraphSeries('total', e.target.checked)
                                     }
                                 />
-                                Total
+                                {t('Total')}
                             </label>
 
                             {estimatesEnabled && (
@@ -206,7 +218,7 @@ export default function SettingsModal({
                                                 updateGraphSeries('estimateRx', e.target.checked)
                                             }
                                         />
-                                        Estimate RX
+                                        {t('Estimate RX')}
                                     </label>
 
                                     <label className="settings-checkbox-row">
@@ -217,7 +229,7 @@ export default function SettingsModal({
                                                 updateGraphSeries('estimateTx', e.target.checked)
                                             }
                                         />
-                                        Estimate TX
+                                        {t('Estimate TX')}
                                     </label>
 
                                     <label className="settings-checkbox-row">
@@ -228,7 +240,7 @@ export default function SettingsModal({
                                                 updateGraphSeries('estimateTotal', e.target.checked)
                                             }
                                         />
-                                        Estimate Total
+                                        {t('Estimate Total')}
                                     </label>
                                 </>
                             )}
@@ -239,7 +251,7 @@ export default function SettingsModal({
                     <div className="settings-section">
                         <div className="settings-section-title">
                             <Monitor className="icon icon-accent" />
-                            <h3>Theme</h3>
+                            <h3>{t('Theme')}</h3>
                         </div>
 
                         <div className="settings-theme-options">
@@ -248,14 +260,14 @@ export default function SettingsModal({
                                 onClick={() => setTheme('dark')}
                             >
                                 <Moon className="icon" />
-                                <span>Dark</span>
+                                <span>{t('Dark')}</span>
                             </button>
                             <button
                                 className={`settings-theme-option ${theme === 'light' ? 'settings-theme-option-active' : ''}`}
                                 onClick={() => setTheme('light')}
                             >
                                 <Sun className="icon" />
-                                <span>Light</span>
+                                <span>{t('Light')}</span>
                             </button>
                         </div>
                     </div>

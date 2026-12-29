@@ -1,0 +1,84 @@
+// 本地纯合成数据验收：不访问真实 NAS，也不写 vnStat 数据库。
+// npm install --prefix .qa --no-save playwright-core
+// CHROME_PATH="/Applications/Google Chrome.app/Contents/MacOS/Google Chrome" node scripts/acceptance.cjs
+const { chromium } = require('../.qa/node_modules/playwright-core');
+const http = require('node:http');
+const fs = require('node:fs');
+const path = require('node:path');
+const assert = require('node:assert/strict');
+const root = path.resolve(__dirname, '../frontend/build');
+const now = new Date();
+const row = (d, rx, tx) => ({date:{year:d.getUTCFullYear(),month:d.getUTCMonth()+1,day:d.getUTCDate()}, time:{hour:d.getUTCHours(),minute:d.getUTCMinutes()},rx,tx,timestamp:Math.floor(d.getTime()/1000)});
+const ago = n => new Date(now.getTime()-n);
+const seq = (n,unit,rx=5e9) => Array.from({length:n},(_,i)=>row(ago(i*unit),rx*(i+1),i===0?0:rx*i/3)).reverse();
+let fail = false, requests = 0;
+const fixture = iface => ({interfaces:[{name:iface,alias:iface==='eth0'?'家庭服务器网络接口（长名称压力测试）':'备用网卡',created:row(ago(365*864e5),0,0),updated:row(now,0,0),traffic:{
+  total:{rx:iface==='eth0'?48*1024**4+requests*1024**3:8*1024**4,tx:16*1024**4},fiveminute:seq(10,300000,4e6),hour:seq(24,3600000),day:seq(40,864e5),month:seq(12,31*864e5),year:seq(4,365*864e5)
+}}]});
+const server = http.createServer((req,res)=>{
+  const send=(status,data)=>{res.writeHead(status,{'Content-Type':'application/json'});res.end(JSON.stringify(data));};
+  if(req.url==='/api/config') return send(200,{timezone:'UTC'});
+  if(req.url==='/api/interfaces') return send(200,{interfaces:[{id:'eth0',alias:'家庭服务器网络接口（长名称压力测试）'},{id:'eth1',alias:'备用网卡'}]});
+  if(req.url.startsWith('/api/vnstat/')) { requests++; return fail ? send(500,{error:'fixture failure'}) : send(200,fixture(req.url.split('/').pop()));}
+  const file=path.join(root,req.url==='/'?'index.html':req.url.split('?')[0]);
+  if(!file.startsWith(root)||!fs.existsSync(file)){res.writeHead(404);return res.end();}
+  res.setHeader('Content-Type',file.endsWith('.js')?'text/javascript':file.endsWith('.css')?'text/css':file.endsWith('.html')?'text/html':file.endsWith('.json')?'application/json':'application/octet-stream');
+  fs.createReadStream(file).pipe(res);
+});
+(async()=>{
+  await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
+  const url='http://127.0.0.1:'+server.address().port;
+  const browser=await chromium.launch({executablePath:process.env.CHROME_PATH||'/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',headless:true});
+  const errors=[]; let count=0;
+  try {
+    for(const width of [320,375,390,430,768,1024,1440]){
+      const page=await browser.newPage({viewport:{width,height:900},timezoneId:'UTC'});
+      page.on('pageerror',e=>errors.push(e.message));
+      await page.goto(url);
+      await page.getByText('累计流量',{exact:true}).waitFor();
+      for(const tab of ['总览','小时','日','月','年']){
+        await page.getByRole('button',{name:tab,exact:true}).click();
+        await page.locator('.traffic-table').waitFor();
+        await page.waitForTimeout(150);
+        const dimensions=await page.evaluate(()=>{
+          const bad=[...document.querySelectorAll('.metric-card, .traffic-table, .tab-bar, .dashboard-section, .chart-panel, .date-range-bar')].filter(e=>e.scrollWidth>e.clientWidth+2 || e.getBoundingClientRect().right>innerWidth+1).map(e=>e.className);
+          return {width:innerWidth,doc:document.documentElement.scrollWidth,bad};
+        });
+        assert.equal(dimensions.doc,width,JSON.stringify({width,tab,dimensions}));
+        assert.deepEqual(dimensions.bad,[],JSON.stringify({width,tab,dimensions}));
+        assert.equal(await page.getByRole('columnheader',{name:'总计'}).count(),1);
+        if(width===390 && (tab==='总览'||tab==='日')) await page.screenshot({path:'.qa/mobile-'+tab+'.png',fullPage:true});
+        count++;
+      }
+      await page.getByRole('button',{name:'设置',exact:true}).click();
+      await page.getByRole('dialog').waitFor();
+      assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth),width);
+      if(width===390) {
+        await page.getByRole('button',{name:'浅色',exact:true}).click();
+        await page.screenshot({path:'.qa/mobile-settings.png'});
+        await page.getByLabel('语言').selectOption('en');
+        await page.getByRole('button',{name:'Close'}).click();
+        await page.getByRole('button',{name:'Summary',exact:true}).click();
+        await page.getByText('Total Traffic',{exact:true}).waitFor();
+        await page.getByRole('combobox',{name:'Interface',exact:true}).selectOption('eth1');
+        await page.locator('.hero-metric strong').getByText('24 TB',{exact:true}).waitFor();
+        fail=true;
+        await page.getByRole('button',{name:'Refresh',exact:true}).click();
+        await page.getByText('Refresh failed; showing last available data',{exact:false}).first().waitFor();
+        assert.equal(await page.locator('.hero-metric strong').innerText(),'24 TB');
+        fail=false;
+        await page.getByRole('button',{name:'Retry',exact:true}).click();
+        await page.getByRole('alert').waitFor({state:'hidden'});
+        await page.getByRole('button',{name:'Daily',exact:true}).click();
+        await page.getByRole('button',{name:'Recent 7 days',exact:true}).click();
+        await page.getByText('Range Total',{exact:true}).waitFor();
+        assert.equal(await page.locator('.traffic-table tbody tr').count(),7);
+        await page.getByRole('button',{name:'Reset',exact:true}).click();
+        assert.equal(await page.locator('.traffic-table tbody tr').count(),10);
+      } else await page.getByRole('button',{name:'关闭',exact:true}).click();
+      await page.close();
+    }
+    assert.deepEqual(errors,[]);
+    console.log(count+' viewport/tab checks passed; settings, language, theme, interface, refresh error and date range passed.');
+  } finally { await browser.close(); server.close(); }
+})().catch(e=>{console.error(e);server.close();process.exitCode=1;});

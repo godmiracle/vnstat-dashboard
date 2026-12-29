@@ -204,3 +204,7 @@ The dashboard displays the alias alongside the underlying interface ID, for exam
 ## 📝 License
 
 MIT © [Kshitiz](https://github.com/Kshitiz-b)
+
+## Mobile-first fork / 移动端改造（0.1.0）
+
+See [移动端改造与部署](docs/移动端改造与部署.md) for feature changes, responsive acceptance and Docker migration. The fork retains the upstream MIT license and existing vnStat JSON API; your existing database and mount must remain intact.
