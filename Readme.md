@@ -253,3 +253,67 @@ MIT © [Kshitiz](https://github.com/Kshitiz-b)
 - Host/shared network modes are explicitly not independently attributable. Container statistics include LAN/internal traffic, not only WAN. The original vnStat database stays intact.
 - 容器监控为可选特性，部署时保留原有 Compose 配置，并按 [容器监控与部署说明](docs/容器监控.md) 叠加独立采集器。网页容器不直接接入 Docker socket，采集历史保存在单独的持久卷内。
 - 本地验收：5 项前端、4 项采集器、2 项 Node 单测，真实 Express 合成接口测试及 35 项网卡页面 + 7 种容器页面尺寸验收通过；真实 NAS 权限与数据需在实际部署后验证。
+
+### 绿联 NAS：一份 Compose 同时监控物理网卡和 Docker 容器
+
+适用于已经在 NAS 上使用 vnStat、希望继续使用原网页端口和历史数据库的场景。以下以 DXP4800、`eth0`、上海时区为例。（其他 NAS 请按实际网卡、数据目录及时区调整。）
+
+```yaml
+services:
+  vnstat-dashboard:
+    image: ghcr.io/godmiracle/vnstat-dashboard:latest
+    container_name: vnstat-dashboard
+    network_mode: host
+    privileged: true
+    restart: unless-stopped
+    volumes:
+      - /volume1/docker/vnstat/data:/var/lib/vnstat
+      - /etc/localtime:/etc/localtime:ro
+      - /usr/share/zoneinfo/Asia/Shanghai:/usr/share/zoneinfo/Asia/Shanghai:ro
+      - vnstat-monitor-data:/metrics:ro
+    environment:
+      TZ: Asia/Shanghai
+      PORT: "8050"
+      ALLOWED_INTERFACES: eth0
+    command: ["sh", "-c", "vnstatd -d && exec node server.js"]
+
+  vnstat-monitor:
+    image: ghcr.io/godmiracle/vnstat-dashboard:latest
+    container_name: vnstat-monitor
+    command: ["python3", "-B", "/app/collector/monitor.py"]
+    restart: unless-stopped
+    network_mode: none
+    read_only: true
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    environment:
+      TZ: Asia/Shanghai
+      MONITOR_INTERVAL: "15"
+      MONITOR_RETENTION_DAYS: "400"
+      METRICS_DIR: /metrics
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+      - /proc/stat:/host/proc/stat:ro
+      - /proc/meminfo:/host/proc/meminfo:ro
+      - vnstat-monitor-data:/metrics
+
+volumes:
+  vnstat-monitor-data:
+```
+
+- **更新现有项目**：在绿联 Docker 项目中编辑现有 Compose，确认原数据目录、时区、网卡、端口和启动方式未被误改，再拉取镜像并重新部署。若宿主机不包含示例时区文件，请沿用已经正常运行的时区配置。命令行用户也可在同一 Compose 项目目录执行 `docker compose config`、`docker compose pull`、`docker compose up -d`。
+- **打开监控**：仍通过 `http://<NAS-IP>:8050` 进入原页面，切换到容器监控。等待至少两个采样周期后查看实时速率与趋势。
+- **保留数据**：网卡历史继续保存在原 vnStat 数据目录；容器历史单独保存在 Compose 命名卷 `vnstat-monitor-data`。首次启用仅建立基线，之后才累计，不会补算以前的容器流量。不要执行 `docker compose down -v` 或删除数据卷。
+- **采样设置**：默认每 15 秒采样，支持 10–120 秒；历史保留最长 400 天，按不同时间粒度聚合。网页容器只读采集结果，采集器不开放网络端口。
+- **统计口径**：容器流量包含内网、容器间和外网通信，并非纯公网流量；host 和共享网络命名空间不能独立归属。避免与物理网卡流量相加。CPU、内存和磁盘 I/O 与流量统计是独立指标。
+- 此示例与仓库的基础配置及可选采集器配置一致；绿联实际环境的权限、网卡和采样仍需部署后验证。
+
+### 访问安全 / Access security
+
+当前 v0.2.0 网页及 API **没有内置访问密码**。不要把 8050 端口直接映射到公网；在可信家庭局域网内使用，并限制能访问的设备。若需远程访问，优先使用可信的私有 VPN，或使用具有身份验证和 HTTPS 的反向代理，同时确保原始端口只对可信客户端或代理可达，避免绕开认证直接访问 API。仅有 HTTPS 并不能代替身份验证。
+
+容器监控会显示容器名称、状态、流量和主机资源使用等信息。Docker socket 即使以 `:ro` 挂载也不能视为仅有 API 读取权限；其权限可能影响宿主机。只在自己的可信 NAS 上启用采集器，不把 socket 挂入网页服务，也不要对外开启 Docker daemon。若不需要容器监控，可以保留原基础 Compose 并停止采集器。可选内置访问密码属于后续功能建议，并非当前版本已提供的配置项。
+
+更多关于历史聚合、资源指标、权限及部署限制的说明，见 [容器监控与部署](docs/容器监控.md)。
