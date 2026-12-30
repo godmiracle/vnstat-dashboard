@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/react';
+import { render, screen, fireEvent } from '@testing-library/react';
 import App from './App';
 import { findCurrentPeriod } from './components/Overview';
 import { formatBytes } from './utils/format';
@@ -37,4 +37,38 @@ test('container ranking handles zero and unavailable values and escapes CSV form
   const {csvValue}=require('./utils/exportCSV');
   expect(bytes(null)).toBe('—');expect(total({rx:0,tx:0})).toBe(0);
   expect(speed(1024)).toBe('1 KB/s');expect(csvValue('=1+1')).toBe('"\'=1+1"');
+});
+
+test('monitoring component matching is limited to reserved names and Compose-generated names', () => {
+  const {isMonitorComponent}=require('./components/MonitorDashboard');
+  for(const name of ['vnstat-dashboard','vnstat-monitor','vnstat-transmission','nas-vnstat-monitor-1','nas_vnstat-transmission_2'])
+    expect(isMonitorComponent({name})).toBe(true);
+  for(const name of ['transmission','vnstat-other','vnstat-monitor-backup','my-vnstat-transmission'])
+    expect(isMonitorComponent({name})).toBe(false);
+  expect(isMonitorComponent({name:'vnstat-transmission',source:'transmission-rpc'})).toBe(false);
+});
+test('monitor services are hidden by default and toggled without hiding the actual TR card', async () => {
+  const MonitorDashboard=require('./components/MonitorDashboard').default;
+  const row=(name,i,source)=>({name,key:String(i),state:'running',mode:'host',networkStatus:source?'rpc':'shared',source,rpcStatus:'available',rxRate:0,txRate:2048});
+  global.fetch=jest.fn(async()=>({ok:true,json:async()=>({available:true,time:Date.now()/1000,timezone:'UTC',containers:[
+    row('vnstat-dashboard',1),row('vnstat-monitor',2),row('vnstat-transmission',3),
+    row('transmission',4,'transmission-rpc'),row('vnstat-other',5)
+  ]})}));
+  const view=render(<MonitorDashboard autoRefresh={false}/>);
+  expect(await screen.findByText('transmission',{exact:true})).toBeInTheDocument();
+  expect(screen.getByText('vnstat-other',{exact:true})).toBeInTheDocument();
+  expect(screen.queryByText('vnstat-transmission',{exact:true})).not.toBeInTheDocument();
+  const toggle=screen.getByRole('button',{name:'显示监控组件'});
+  expect(toggle).toHaveAttribute('aria-pressed','false');
+  fireEvent.click(toggle);
+  expect(toggle).toHaveAttribute('aria-pressed','true');
+  expect(screen.getByText('vnstat-dashboard',{exact:true})).toBeInTheDocument();
+  expect(screen.getByText('vnstat-transmission',{exact:true})).toBeInTheDocument();
+  expect(localStorage.getItem('vnstat_show_monitor_components')).toBe('true');
+  view.unmount();
+  render(<MonitorDashboard autoRefresh={false}/>);
+  expect(await screen.findByText('vnstat-transmission',{exact:true})).toBeInTheDocument();
+  fireEvent.click(screen.getByRole('button',{name:'显示监控组件'}));
+  expect(screen.queryByText('vnstat-transmission',{exact:true})).not.toBeInTheDocument();
+  expect(screen.getByText('transmission',{exact:true})).toBeInTheDocument();
 });

@@ -32,3 +32,8 @@
 .monitor-chart { min-width:0; }
 .container-detail { margin-top:16px; }
 @media (max-width:640px) { .traffic-list .section-line .csv-button { font-size:11px;padding:4px 8px; } }
+
+.monitor-component-control { display:flex; flex-wrap:wrap; align-items:center; gap:8px; margin:0 0 10px; }
+.monitor-component-control button { color:var(--text-primary); background:var(--bg-surface); border:1px solid var(--border); border-radius:8px; padding:8px 10px; min-height:40px; cursor:pointer; font:inherit; font-size:13px; }
+.monitor-component-control button[aria-pressed="true"] { color:white; background:var(--accent-blue); }
+.monitor-component-control small { color:var(--text-muted); font-size:12px; }

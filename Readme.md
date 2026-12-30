@@ -321,3 +321,7 @@ volumes:
 ## Transmission host 网络单独统计（可选）
 
 普通 Docker 统计无法区分 host 共享网络。新增独立 Transmission 采集器，使用本机官方 RPC 会话统计读取实时速度及累计传输量；保留原 host 网络和做种配置，网页不用接触 RPC 凭据。容器卡片标明 RPC 应用传输来源，今日、本月、趋势仅统计启用后的观测区间，并独立显示 TR 自身累计。部署及认证配置详见 [Transmission 监控](docs/Transmission监控.md)。此功能需要包含该改动的新镜像，旧 v0.2.0 不支持。
+
+### 容器列表显示设置 / Monitor component visibility (v0.3.1)
+
+默认隐藏本项目自身的 `vnstat-dashboard`、`vnstat-monitor`、`vnstat-transmission` 容器（含 Compose 自动命名），业务 Transmission 卡片不隐藏。“显示监控组件”开关可恢复显示，设置保存在当前浏览器。搜索及 CSV 导出跟随列表筛选；宿主机运行容器数仍为全部容器。此设置只影响页面，不停止采集，不删除容器或历史数据。
