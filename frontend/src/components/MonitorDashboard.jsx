@@ -47,7 +47,6 @@ export function LiveInterface({selected,refreshToken,autoRefresh}){
   </section>;
 }
 const SELF_COMPONENTS = new Set(['vnstat-dashboard', 'vnstat-monitor', 'vnstat-transmission']);
-const SHOW_COMPONENTS_KEY = 'vnstat_show_monitor_components';
 
 // 仅隐藏本项目约定的名称（兼容 Compose 自动命名），不匹配任意 vnstat 前缀。
 // 实际 Transmission RPC 业务条目始终可见。
@@ -58,32 +57,26 @@ export function isMonitorComponent(row) {
     /^.+[-_]vnstat-(dashboard|monitor|transmission)[-_][1-9]\d*$/.test(name));
 }
 
-function initialShowComponents() {
-  try { return localStorage.getItem(SHOW_COMPONENTS_KEY) === 'true'; }
-  catch { return false; }
-}
-
 const STATUS = {running:'Running',exited:'Stopped',created:'Created',paused:'Paused',restarting:'Restarting',removed:'Removed',dead:'Stopped'};
 const NET = {available:'Dedicated network',shared:'Shared network, not attributable',none:'No network',stopped:'Stopped',unavailable:'Network counters unavailable',rpc:'Transmission RPC · application traffic'};
 
-export default function MonitorDashboard({refreshToken,autoRefresh}){
+export default function MonitorDashboard({refreshToken,autoRefresh,showComponents,setShowComponents}){
   const {t,locale}=useLanguage();
   const {data,error}=usePolling('/api/monitor',refreshToken,autoRefresh?15000:0);
   const [query,setQuery]=useState(''), [sort,setSort]=useState('today'), [selected,setSelected]=useState(null),[period,setPeriod]=useState('five');
-  const [showComponents,setShowComponents]=useState(initialShowComponents);
   const detailRef=useRef(null), cardRefs=useRef(new Map());
-  useEffect(()=>{
-    try { localStorage.setItem(SHOW_COMPONENTS_KEY,String(showComponents)); } catch {}
-  },[showComponents]);
   useEffect(()=>{
     if(selected) detailRef.current?.scrollIntoView({block:'start',behavior:'auto'});
   },[selected]);
   const {data:history,error:historyError}=usePolling(selected?'/api/monitor/history/'+selected:null,refreshToken,autoRefresh?60000:0);
+  useEffect(()=>{
+    if(!showComponents&&data?.containers?.some(r=>r.key===selected&&isMonitorComponent(r)))setSelected(null);
+  },[showComponents,selected,data]);
   if(error&&!data)return <main className="dashboard-section"><h2>{t('Containers')}</h2><p>{t('Unable to load data')}</p></main>;
   if(!data)return <main className="dashboard-section"><p>{t('Loading…')}</p></main>;
   if(!data.available)return <main className="dashboard-section"><h2>{t('Containers')}</h2><p>{t('Optional collector not enabled')}</p><p className="monitor-note">{t('Enable the separate collector using the repository deployment guide. No Docker socket is needed by the dashboard.')}</p><a className="github-icon" href="https://github.com/godmiracle/vnstat-dashboard/blob/main/docs/容器监控.md" target="_blank" rel="noreferrer">{t('Deployment guide')}</a></main>;
   const rows=data.containers||[];
-  const current=rows.find(r=>r.key===selected);
+  const current=rows.find(r=>r.key===selected&&(showComponents||!isMonitorComponent(r)));
   const selfCount=rows.filter(isMonitorComponent).length;
   const toggleComponents=()=>{
     const next=!showComponents;

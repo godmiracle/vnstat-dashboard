@@ -58,6 +58,13 @@ function App() {
 
   const [mode,setMode] = useState('interface');
   const [language, setLanguage] = useState(() => localStorage.getItem('vnstat_language') || 'zh');
+  const [showMonitorComponents,setShowMonitorComponents]=useState(()=>{
+    try { return localStorage.getItem('vnstat_show_monitor_components')==='true'; }
+    catch { return false; }
+  });
+  useEffect(()=>{
+    try { localStorage.setItem('vnstat_show_monitor_components',String(showMonitorComponents)); } catch {}
+  },[showMonitorComponents]);
   const [autoRefresh, setAutoRefresh] = useState(() => localStorage.getItem('vnstat_auto_refresh') !== 'false');
   const [refreshIndex, setRefreshIndex] = useState(0);
   const [refreshError, setRefreshError] = useState(false);
@@ -641,9 +648,10 @@ function App() {
           setTheme={setTheme}
           language={language} setLanguage={setLanguage}
           autoRefresh={autoRefresh} setAutoRefresh={setAutoRefresh}
+          showMonitorComponents={showMonitorComponents} setShowMonitorComponents={setShowMonitorComponents}
         />
 
-        {mode==='containers' ? <MonitorDashboard refreshToken={refreshIndex} autoRefresh={autoRefresh}/> : <>
+        {mode==='containers' ? <MonitorDashboard refreshToken={refreshIndex} autoRefresh={autoRefresh} showComponents={showMonitorComponents} setShowComponents={setShowMonitorComponents}/> : <>
         {/* Tab Navigation */}
         <nav className="dashboard-nav" aria-label={t('Time range')}>
             <div className="tab-bar">

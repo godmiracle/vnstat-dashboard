@@ -48,13 +48,13 @@ test('monitoring component matching is limited to reserved names and Compose-gen
   expect(isMonitorComponent({name:'vnstat-transmission',source:'transmission-rpc'})).toBe(false);
 });
 test('monitor services are hidden by default and toggled without hiding the actual TR card', async () => {
-  const MonitorDashboard=require('./components/MonitorDashboard').default;
   const row=(name,i,source)=>({name,key:String(i),state:'running',mode:'host',networkStatus:source?'rpc':'shared',source,rpcStatus:'available',rxRate:0,txRate:2048});
   global.fetch=jest.fn(async()=>({ok:true,json:async()=>({available:true,time:Date.now()/1000,timezone:'UTC',containers:[
     row('vnstat-dashboard',1),row('vnstat-monitor',2),row('vnstat-transmission',3),
     row('transmission',4,'transmission-rpc'),row('vnstat-other',5)
   ]})}));
-  const view=render(<MonitorDashboard autoRefresh={false}/>);
+  const view=render(<App/>);
+  fireEvent.click(screen.getByRole('button',{name:'容器监控'}));
   expect(await screen.findByText('transmission',{exact:true})).toBeInTheDocument();
   expect(screen.getByText('vnstat-other',{exact:true})).toBeInTheDocument();
   expect(screen.queryByText('vnstat-transmission',{exact:true})).not.toBeInTheDocument();
@@ -66,9 +66,17 @@ test('monitor services are hidden by default and toggled without hiding the actu
   expect(screen.getByText('vnstat-transmission',{exact:true})).toBeInTheDocument();
   expect(localStorage.getItem('vnstat_show_monitor_components')).toBe('true');
   view.unmount();
-  render(<MonitorDashboard autoRefresh={false}/>);
+  render(<App/>);
+  fireEvent.click(screen.getByRole('button',{name:'容器监控'}));
   expect(await screen.findByText('vnstat-transmission',{exact:true})).toBeInTheDocument();
   fireEvent.click(screen.getByRole('button',{name:'显示监控组件'}));
   expect(screen.queryByText('vnstat-transmission',{exact:true})).not.toBeInTheDocument();
   expect(screen.getByText('transmission',{exact:true})).toBeInTheDocument();
+  fireEvent.click(screen.getByRole('button',{name:'设置',exact:true}));
+  const check=screen.getByRole('checkbox',{name:'显示监控组件'});
+  expect(check).not.toBeChecked();
+  fireEvent.click(check);
+  expect(check).toBeChecked();
+  fireEvent.click(screen.getByRole('button',{name:'关闭',exact:true}));
+  expect(screen.getByText('vnstat-transmission',{exact:true})).toBeInTheDocument();
 });
