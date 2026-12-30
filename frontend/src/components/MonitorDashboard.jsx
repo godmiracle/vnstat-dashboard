@@ -46,10 +46,21 @@ export function LiveInterface({selected,refreshToken,autoRefresh}){
     <p className="monitor-note">{error||data?.available===false?t('Live counters unavailable'):t('Rates update every 5 seconds; peak since dashboard start (max 24h)')}</p>
   </section>;
 }
+const SELF_COMPONENTS = new Set(['vnstat-dashboard', 'vnstat-monitor', 'vnstat-transmission']);
+
+// 仅隐藏本项目约定的名称（兼容 Compose 自动命名），不匹配任意 vnstat 前缀。
+// 实际 Transmission RPC 业务条目始终可见。
+export function isMonitorComponent(row) {
+  if (row.source === 'transmission-rpc') return false;
+  const name = row.name;
+  return typeof name === 'string' && (SELF_COMPONENTS.has(name) ||
+    /^.+[-_]vnstat-(dashboard|monitor|transmission)[-_][1-9]\d*$/.test(name));
+}
+
 const STATUS = {running:'Running',exited:'Stopped',created:'Created',paused:'Paused',restarting:'Restarting',removed:'Removed',dead:'Stopped'};
 const NET = {available:'Dedicated network',shared:'Shared network, not attributable',none:'No network',stopped:'Stopped',unavailable:'Network counters unavailable',rpc:'Transmission RPC · application traffic'};
 
-export default function MonitorDashboard({refreshToken,autoRefresh}){
+export default function MonitorDashboard({refreshToken,autoRefresh,showComponents,setShowComponents}){
   const {t,locale}=useLanguage();
   const {data,error}=usePolling('/api/monitor',refreshToken,autoRefresh?15000:0);
   const [query,setQuery]=useState(''), [sort,setSort]=useState('today'), [selected,setSelected]=useState(null),[period,setPeriod]=useState('five');
@@ -58,16 +69,25 @@ export default function MonitorDashboard({refreshToken,autoRefresh}){
     if(selected) detailRef.current?.scrollIntoView({block:'start',behavior:'auto'});
   },[selected]);
   const {data:history,error:historyError}=usePolling(selected?'/api/monitor/history/'+selected:null,refreshToken,autoRefresh?60000:0);
+  useEffect(()=>{
+    if(!showComponents&&data?.containers?.some(r=>r.key===selected&&isMonitorComponent(r)))setSelected(null);
+  },[showComponents,selected,data]);
   if(error&&!data)return <main className="dashboard-section"><h2>{t('Containers')}</h2><p>{t('Unable to load data')}</p></main>;
   if(!data)return <main className="dashboard-section"><p>{t('Loading…')}</p></main>;
   if(!data.available)return <main className="dashboard-section"><h2>{t('Containers')}</h2><p>{t('Optional collector not enabled')}</p><p className="monitor-note">{t('Enable the separate collector using the repository deployment guide. No Docker socket is needed by the dashboard.')}</p><a className="github-icon" href="https://github.com/godmiracle/vnstat-dashboard/blob/main/docs/容器监控.md" target="_blank" rel="noreferrer">{t('Deployment guide')}</a></main>;
   const rows=data.containers||[];
-  const current=rows.find(r=>r.key===selected);
+  const current=rows.find(r=>r.key===selected&&(showComponents||!isMonitorComponent(r)));
+  const selfCount=rows.filter(isMonitorComponent).length;
+  const toggleComponents=()=>{
+    const next=!showComponents;
+    if(!next&&current&&isMonitorComponent(current))setSelected(null);
+    setShowComponents(next);
+  };
   const freshness=error||data.stale;
   const rpcFresh=!error&&rows.some(r=>r.source==='transmission-rpc'&&!r.rpcStale&&r.rpcStatus==='available');
   const validRate = r => !error && r.rxRate!=null && r.txRate!=null && (r.source==='transmission-rpc' ? !r.rpcStale && r.rpcStatus==='available' : !freshness && r.state==='running' && r.networkStatus==='available');
   const metric=r=>sort==='rate'?(validRate(r)?r.rxRate+r.txRate:null):sort==='cpu'?(freshness?null:r.cpu):sort==='mem'?(freshness?null:r.mem):total(r[sort]);
-  const visible=[...rows].filter(r=>r.name.toLowerCase().includes(query.toLowerCase())).sort((a,b)=>(metric(b)??-1)-(metric(a)??-1)||a.name.localeCompare(b.name));
+  const visible=[...rows].filter(r=>(showComponents||!isMonitorComponent(r))&&r.name.toLowerCase().includes(query.toLowerCase())).sort((a,b)=>(metric(b)??-1)-(metric(a)??-1)||a.name.localeCompare(b.name));
   const host=!freshness?data.host:null;
   const raw=history?.key===selected?history.history?.[period]||[]:[];
   const duration=period==='five'?86400:period==='hour'?7*86400:31*86400;
@@ -87,6 +107,10 @@ export default function MonitorDashboard({refreshToken,autoRefresh}){
       </select>
       <button onClick={()=>downloadCSV('containers.csv',[[t('Name'),t('Status'),t('Received today'),t('Sent today'),t('Total received'),t('Total sent'),t('CPU'),t('Memory'),t('Data source')],...visible.map(r=>[r.name,r.state,r.today?.rx,r.today?.tx,r.total?.rx,r.total?.tx,freshness?null:r.cpu,freshness?null:r.mem,r.source==='transmission-rpc'?'Transmission RPC':'Docker'])])}>{t('Export CSV')}</button>
     </div>
+    {selfCount>0&&<div className="monitor-component-control">
+      <button type="button" aria-pressed={showComponents} onClick={toggleComponents}>{t('Show monitoring components')}</button>
+      <small>{showComponents?t('Monitoring components visible'):t('Hidden monitoring components')}: {selfCount}</small>
+    </div>}
     <div className="container-list">
       {!visible.length&&<p>{t('No records')}</p>}
       {visible.map(r=><button type="button" key={r.key} ref={el=>{if(el)cardRefs.current.set(r.key,el);else cardRefs.current.delete(r.key);}} className={'container-card'+(r.key===selected?' chosen':'')} onClick={()=>{setPeriod('five');setSelected(r.key===selected?null:r.key)}}>

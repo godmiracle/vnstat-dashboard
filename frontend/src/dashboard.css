@@ -105,3 +105,32 @@ body.light-theme .dashboard { color-scheme: light; }
 .dashboard .settings-theme-option.settings-theme-option-active { background: #2563eb; color: #fff; border-color: #3b82f6; }
 body.light-theme .dashboard .settings-theme-option.settings-theme-option-active { background: #2563eb !important; color: #fff !important; }
 @media (max-width: 640px) { .date-field { flex-basis: 100%; } }
+
+/* 设置弹窗：桌面紧凑面板，手机整页布局；标题始终可关闭，内容单独滚动。 */
+.dashboard .settings-modal { box-sizing:border-box; width:min(100%,560px); max-width:none; max-height:calc(100dvh - 24px); padding:16px; background:var(--bg-card); color:var(--text-primary); }
+.dashboard .settings-header { flex-shrink:0; margin:0; padding:0 0 10px; border-color:var(--border); }
+.dashboard .settings-header-title { gap:8px; }
+.dashboard .settings-header-title h2 { font-size:20px; color:var(--text-primary); }
+.dashboard .settings-close-button { min-width:44px; min-height:44px; flex:none; }
+.dashboard .settings-body { min-height:0; gap:10px; padding:10px 3px 0 0; overscroll-behavior:contain; }
+.dashboard .settings-section { padding:10px 12px; border-color:var(--border); border-radius:12px; background:var(--bg-surface); }
+.dashboard .settings-section-title { margin:0 0 4px; gap:6px; }
+.dashboard .settings-section-title h3 { font-size:15px; color:var(--text-primary); }
+.dashboard .settings-field { min-height:44px; padding:4px 0; margin:0; color:var(--text-primary); font-size:14px; }
+.dashboard .settings-row { justify-content:space-between; flex-wrap:wrap; gap:6px; }
+.dashboard .settings-row>span { min-width:0; overflow-wrap:anywhere; }
+.dashboard .settings-stacked { display:flex; flex-direction:column; align-items:stretch; gap:4px; }
+.dashboard .settings-help-text { margin:0; color:var(--text-muted); font-size:12px; line-height:1.4; }
+.dashboard .settings-select { min-height:44px; max-width:100%; }
+.dashboard .settings-checkbox-row { width:100%; min-height:44px; gap:8px; font-size:14px; overflow-wrap:anywhere; color:var(--text-primary); }
+.dashboard .settings-checkbox-row input[type=checkbox] { width:18px; height:18px; flex:none; }
+.dashboard .settings-subheading { color:var(--text-muted); margin:4px 0 0; font-size:13px; }
+.dashboard .settings-checkbox-list { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:0 6px; }
+.dashboard .settings-theme-options { flex:0 1 auto; min-width:0; gap:5px; }
+.dashboard .settings-theme-option { min-height:44px; padding:6px 10px; white-space:nowrap; }
+@media (max-width:640px) {
+  .dashboard .settings-overlay { padding:0; align-items:stretch; }
+  .dashboard .settings-modal { width:100%; height:100dvh; max-height:100dvh; border:0; border-radius:0; padding:max(12px,env(safe-area-inset-top)) max(12px,env(safe-area-inset-right)) max(12px,env(safe-area-inset-bottom)) max(12px,env(safe-area-inset-left)); }
+  .dashboard .settings-body { flex:1; padding-right:0; }
+  .dashboard .settings-checkbox-list { grid-template-columns:repeat(2,minmax(0,1fr)); }
+}

@@ -22,6 +22,9 @@ const server = http.createServer((req,res)=>{
   if(req.url==='/api/monitor') return send(200,{available:true,time:Math.floor(Date.now()/1000),timezone:'UTC',interval:15,host:{cpu:25,mem:1024**3,memTotal:4*1024**3},containers:[
     {key:'a'.repeat(64),name:'Media fixture with very long container name',state:'running',mode:'bridge',networkStatus:'available',rxRate:1024,txRate:2048,cpu:25,mem:123456,memLimit:1024**3,read:123,write:456,today:{rx:1000,tx:2000},month:{rx:10000,tx:20000},total:{rx:100000,tx:200000}},
     {key:'b'.repeat(64),name:'Host fixture',state:'running',mode:'host',networkStatus:'shared',rxRate:null,txRate:null,cpu:0,mem:1000,today:null,month:null,total:null},
+    {key:'d'.repeat(64),name:'vnstat-dashboard',state:'running',mode:'host',networkStatus:'shared',cpu:0,mem:1000},
+    {key:'e'.repeat(64),name:'vnstat-monitor',state:'running',mode:'none',networkStatus:'none',cpu:0,mem:1000},
+    {key:'f'.repeat(64),name:'vnstat-transmission',state:'running',mode:'host',networkStatus:'shared',cpu:0,mem:1000},
     {key:'c'.repeat(64),name:'Transmission fixture',state:'running',mode:'host',networkStatus:'rpc',source:'transmission-rpc',rpcStatus:'available',rpcStale:false,rxRate:1048576,txRate:2048,cpu:5,mem:1000,today:{rx:1024,tx:2048},month:{rx:1024,tx:2048},total:{rx:1024,tx:2048},lifetime:{rx:1048576,tx:1048576}}
   ]});
   if(req.url.startsWith('/api/monitor/history/')) return send(200,{key:req.url.split('/').pop(),history:{five:[{time:Math.floor(Date.now()/1000)-300,rx:500,tx:0}],hour:[],day:[]}});
@@ -39,7 +42,8 @@ const server = http.createServer((req,res)=>{
   const errors=[]; let count=0;
   try {
     for(const width of [320,375,390,430,768,1024,1440]){
-      const page=await browser.newPage({viewport:{width,height:900},timezoneId:'UTC'});
+      const height=({320:568,375:667,390:844,430:932})[width]||900;
+      const page=await browser.newPage({viewport:{width,height},timezoneId:'UTC'});
       page.on('pageerror',e=>errors.push(e.message));
       await page.goto(url);
       await page.getByText('累计流量',{exact:true}).waitFor();
@@ -59,6 +63,19 @@ const server = http.createServer((req,res)=>{
       }
       await page.getByRole('button',{name:'容器监控',exact:true}).click();
       await page.getByText('Host fixture',{exact:true}).waitFor();
+      const show=page.getByRole('button',{name:'显示监控组件'});
+      assert.equal(await page.getByText('vnstat-transmission',{exact:true}).count(),0);
+      assert.equal(await page.locator('.container-card').count(),3);
+      await show.click();
+      assert.equal(await page.locator('.container-card').count(),6);
+      assert.equal(await page.getByText('vnstat-transmission',{exact:true}).count(),1);
+      await page.getByText('vnstat-transmission',{exact:true}).click();
+      await page.getByText('vnstat-transmission · 流量趋势',{exact:true}).waitFor();
+      await show.click();
+      assert.equal(await page.locator('.container-detail').count(),0);
+      assert.equal(await page.locator('.container-card').count(),3);
+      assert.equal(await page.getByText('Transmission fixture',{exact:true}).count(),1);
+      assert.equal(await show.getAttribute('aria-pressed'),'false');
       assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth),width);
       await page.getByText('Media fixture with very long container name',{exact:true}).click();
       await page.locator('.container-detail .recharts-wrapper').waitFor();
@@ -74,14 +91,37 @@ const server = http.createServer((req,res)=>{
         await page.screenshot({path:'.qa/container-mobile.png',fullPage:true});
         const download=page.waitForEvent('download');
         await page.getByRole('button',{name:'导出 CSV',exact:true}).first().click();
-        assert.equal((await download).suggestedFilename(),'containers.csv');
+        const csv=await download;
+        assert.equal(csv.suggestedFilename(),'containers.csv');
+        const csvText=fs.readFileSync(await csv.path(),'utf8');
+        assert.ok(csvText.includes('Transmission fixture'));
+        assert.ok(!csvText.includes('vnstat-transmission'));
       }
       await page.getByRole('button',{name:'网卡流量',exact:true}).click();
       await page.getByRole('button',{name:'设置',exact:true}).click();
-      await page.getByRole('dialog').waitFor();
+      const settings=page.getByRole('dialog');
+      await settings.waitFor();
       assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth),width);
+      const shape=await settings.evaluate(e=>{
+        const r=e.getBoundingClientRect(), body=e.querySelector('.settings-body'), close=e.querySelector('.settings-close-button').getBoundingClientRect();
+        return {width:innerWidth,height:innerHeight,x:r.left,y:r.top,right:r.right,bottom:r.bottom,bodyOverflow:body.scrollWidth>body.clientWidth+2,closeSize:Math.min(close.width,close.height)};
+      });
+      assert.ok(shape.x>=-1&&shape.y>=-1&&shape.right<=width+1&&shape.bottom<=shape.height+1,JSON.stringify(shape));
+      assert.equal(shape.bodyOverflow,false,JSON.stringify(shape));
+      assert.ok(shape.closeSize>=43);
+      if(width<=640){assert.equal(Math.round(shape.x),0);assert.equal(Math.round(shape.right),width);}
+      const preference=settings.getByRole('checkbox',{name:'显示监控组件'});
+      assert.equal(await preference.isChecked(),false);
+      await preference.check();
+      assert.equal(await page.evaluate(()=>localStorage.getItem('vnstat_show_monitor_components')),'true');
+      await preference.uncheck();
+      await settings.getByRole('checkbox',{name:'总计',exact:true}).scrollIntoViewIfNeeded();
+      assert.ok(await settings.getByRole('checkbox',{name:'总计',exact:true}).isVisible());
+      assert.ok(await settings.getByRole('button',{name:'关闭'}).isVisible());
       if(width===390) {
         await page.getByRole('button',{name:'浅色',exact:true}).click();
+        assert.equal(await page.getByRole('button',{name:'浅色',exact:true}).getAttribute('aria-pressed'),'true');
+        await page.waitForTimeout(250);
         await page.screenshot({path:'.qa/mobile-settings.png'});
         await page.getByLabel('语言').selectOption('en');
         await page.getByRole('button',{name:'Close'}).click();
