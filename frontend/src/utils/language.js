@@ -14,7 +14,7 @@ const zh = {
   'Traffic Analysis':'流量趋势', 'From':'开始时间', 'To':'结束时间', 'Not enough data to filter':'数据不足，无法筛选', 'Reset':'重置',
   'Recent':'最近', 'hours':'小时记录', 'days':'日记录', 'months':'月记录', 'years':'年记录', 'Latest recorded period':'最近统计周期',
   'Range Total':'所选范围总计', 'Estimate':'预计', 'RX':'接收', 'TX':'发送', 'RX Estimate':'预计接收', 'TX Estimate':'预计发送', 'Total Estimate':'预计总计',
-  'Original project':'原项目', 'Select the network interface to monitor.':'选择要监控的网卡。', 'Loading…':'加载中…', 'View':'默认页面',
+  'Project homepage':'项目主页', 'Original project':'原项目', 'Select the network interface to monitor.':'选择要监控的网卡。', 'Loading…':'加载中…', 'View':'默认页面',
   'Last view':'上次打开', 'Fixed view':'固定页面', 'Display Settings':'展示设置', 'Show Estimates':'显示流量预测',
   'Graph Series':'图表指标', 'Estimate RX':'预计接收', 'Estimate TX':'预计发送', 'Estimate Total':'预计总计',
   'Theme':'主题', 'Dark':'深色', 'Light':'浅色', 'Language':'语言', 'Auto refresh':'自动刷新',
