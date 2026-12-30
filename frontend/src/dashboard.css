@@ -61,7 +61,10 @@ body.light-theme .dashboard { color-scheme: light; }
 .metric-row strong { overflow-wrap: anywhere; font-size: clamp(14px,3vw,20px); }
 .refresh-warning { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 13px; padding: 10px; background: var(--bg-surface); color: var(--accent-orange); border-radius: 10px; margin-bottom: 10px; }
 .dashboard-footer { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 10px; padding: 20px 0; color: var(--text-muted); font-size: 12px; }
-.dashboard-footer a { color: var(--text-muted); }
+.dashboard-footer-links { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 16px; min-width: 0; }
+.dashboard-footer a { color: var(--text-muted); min-height: 44px; }
+.dashboard-footer .dashboard-project-link { color: var(--text-primary); font-weight: 600; }
+.dashboard-footer a:hover, .dashboard-footer a:focus-visible { text-decoration: underline; }
 .dashboard .settings-overlay { padding: 12px; }
 .dashboard .settings-modal { max-height: calc(100dvh - 24px); padding: 16px; }
 .dashboard .settings-section { padding: 12px; }

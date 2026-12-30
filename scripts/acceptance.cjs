@@ -47,6 +47,15 @@ const server = http.createServer((req,res)=>{
       page.on('pageerror',e=>errors.push(e.message));
       await page.goto(url);
       await page.getByText('累计流量',{exact:true}).waitFor();
+      const primaryLink=page.getByRole('link',{name:'项目主页 · godmiracle'});
+      const upstreamLink=page.getByRole('link',{name:'原项目 · Kshitiz-b'});
+      assert.equal(await primaryLink.getAttribute('href'),'https://github.com/godmiracle/vnstat-dashboard');
+      assert.equal(await upstreamLink.getAttribute('href'),'https://github.com/Kshitiz-b/vnstat-dashboard');
+      assert.equal(await page.getByText('MIT · v'+require('../frontend/package.json').version,{exact:true}).count(),1);
+      for(const link of [primaryLink,upstreamLink]){
+        const rect=await link.boundingBox();
+        assert.ok(rect.height>=43 && rect.x>=0 && rect.x+rect.width<=width+1);
+      }
       for(const tab of ['总览','小时','日','月','年']){
         await page.getByRole('button',{name:tab,exact:true}).click();
         await page.locator('.traffic-table').waitFor();

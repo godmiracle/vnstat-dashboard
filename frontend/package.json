@@ -1,7 +1,7 @@
 {
   "proxy": "http://localhost:3001",
   "name": "frontend",
-  "version": "0.3.2",
+  "version": "0.3.3",
   "private": true,
   "dependencies": {
     "@testing-library/dom": "^10.4.0",

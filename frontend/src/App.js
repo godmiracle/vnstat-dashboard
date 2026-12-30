@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useRef } from 'react';
 import './App.css';
+import packageInfo from '../package.json';
 import './dashboard.css';
 import {
   LineChart, Line, XAxis, YAxis, Tooltip, ResponsiveContainer, CartesianGrid, ReferenceArea
@@ -952,7 +953,13 @@ function App() {
             </div>
           )}
         </main></>}
-        <footer className="dashboard-footer"><a className="github-icon" href="https://github.com/Kshitiz-b/vnstat-dashboard" target="_blank" rel="noreferrer"><Github className="h-4 w-4" /> {t('Original project')} · Kshitiz-b</a><span>MIT · v0.2.0</span></footer>
+        <footer className="dashboard-footer">
+          <div className="dashboard-footer-links">
+            <a className="github-icon dashboard-project-link" href="https://github.com/godmiracle/vnstat-dashboard" target="_blank" rel="noopener noreferrer"><Github className="h-4 w-4" aria-hidden="true" /> {t('Project homepage')} · godmiracle</a>
+            <a className="github-icon" href="https://github.com/Kshitiz-b/vnstat-dashboard" target="_blank" rel="noopener noreferrer">{t('Original project')} · Kshitiz-b</a>
+          </div>
+          <span>MIT · v{packageInfo.version}</span>
+        </footer>
       </div>
     </div>
     </LanguageContext.Provider>

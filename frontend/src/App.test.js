@@ -1,5 +1,6 @@
 import { render, screen, fireEvent } from '@testing-library/react';
 import App from './App';
+import packageInfo from '../package.json';
 import { findCurrentPeriod } from './components/Overview';
 import { formatBytes } from './utils/format';
 import { RecentTable } from './components/TrafficTable';
@@ -118,4 +119,22 @@ test('traffic filter hides Lucky without hiding TR, saves preference and syncs s
   fireEvent.click(checkbox);
   fireEvent.click(screen.getByRole('button',{name:'关闭',exact:true}));
   expect(screen.getByText('lucky-app-1',{exact:true})).toBeInTheDocument();
+});
+
+
+test('footer prioritizes the maintained fork, credits upstream and displays package version', async () => {
+  render(<App />);
+  await screen.findByText('此网卡暂无数据');
+  const project = screen.getByRole('link', {name: '项目主页 · godmiracle'});
+  const upstream = screen.getByRole('link', {name: '原项目 · Kshitiz-b'});
+  expect(project).toHaveAttribute('href','https://github.com/godmiracle/vnstat-dashboard');
+  expect(upstream).toHaveAttribute('href','https://github.com/Kshitiz-b/vnstat-dashboard');
+  for (const link of [project, upstream]) {
+    expect(link).toHaveAttribute('target','_blank');
+    expect(link).toHaveAttribute('rel','noopener noreferrer');
+  }
+  expect(screen.getByText(`MIT · v${packageInfo.version}`)).toBeInTheDocument();
+  fireEvent.click(screen.getByRole('button',{name:'容器监控'}));
+  await screen.findByText('尚未启用可选容器采集器');
+  expect(screen.getByRole('link',{name:'项目主页 · godmiracle'})).toBeInTheDocument();
 });

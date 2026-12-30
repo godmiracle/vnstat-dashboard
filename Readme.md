@@ -331,3 +331,7 @@ volumes:
 ### 按流量统计能力筛选（v0.3.2）
 
 设置及容器列表均可开启“仅显示可统计流量的容器”，默认关闭。Lucky 等 host 共享网络且无历史流量数据的容器隐藏；能够独立统计的容器（包括当前零速率）、有有效历史流量的容器，以及 Transmission RPC 业务卡片（包括暂时认证失败/过期提示）均保留。与监控自身容器开关叠加，列表与 CSV 一致，宿主机资源/运行数量不变；无数据删除或采集变更。
+
+### 项目与版本入口（v0.3.3）
+
+页面底部提供 [当前维护项目](https://github.com/godmiracle/vnstat-dashboard) 主入口，并单独保留 [原项目](https://github.com/Kshitiz-b/vnstat-dashboard) 与原作者 Kshitiz-b 的署名和 MIT 许可。界面版本从 frontend/package.json 自动读取，发布工作流核对镜像 tag，避免显示过期版本。该修改不影响采集、配置、密码或历史数据。
