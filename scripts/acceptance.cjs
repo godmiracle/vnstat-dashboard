@@ -21,7 +21,8 @@ const server = http.createServer((req,res)=>{
   if(req.url.startsWith('/api/live/')) return send(200,{available:true,rate:{rx:1024,tx:2048},peak:{rx:4096,tx:8192},sampledAt:Date.now()});
   if(req.url==='/api/monitor') return send(200,{available:true,time:Math.floor(Date.now()/1000),timezone:'UTC',interval:15,host:{cpu:25,mem:1024**3,memTotal:4*1024**3},containers:[
     {key:'a'.repeat(64),name:'Media fixture with very long container name',state:'running',mode:'bridge',networkStatus:'available',rxRate:1024,txRate:2048,cpu:25,mem:123456,memLimit:1024**3,read:123,write:456,today:{rx:1000,tx:2000},month:{rx:10000,tx:20000},total:{rx:100000,tx:200000}},
-    {key:'b'.repeat(64),name:'Host fixture',state:'running',mode:'host',networkStatus:'shared',rxRate:null,txRate:null,cpu:0,mem:1000,today:null,month:null,total:null}
+    {key:'b'.repeat(64),name:'Host fixture',state:'running',mode:'host',networkStatus:'shared',rxRate:null,txRate:null,cpu:0,mem:1000,today:null,month:null,total:null},
+    {key:'c'.repeat(64),name:'Transmission fixture',state:'running',mode:'host',networkStatus:'rpc',source:'transmission-rpc',rpcStatus:'available',rpcStale:false,rxRate:1048576,txRate:2048,cpu:5,mem:1000,today:{rx:1024,tx:2048},month:{rx:1024,tx:2048},total:{rx:1024,tx:2048},lifetime:{rx:1048576,tx:1048576}}
   ]});
   if(req.url.startsWith('/api/monitor/history/')) return send(200,{key:req.url.split('/').pop(),history:{five:[{time:Math.floor(Date.now()/1000)-300,rx:500,tx:0}],hour:[],day:[]}});
   if(req.url==='/api/interfaces') return send(200,{interfaces:[{id:'eth0',alias:'家庭服务器网络接口（长名称压力测试）'},{id:'eth1',alias:'备用网卡'}]});
@@ -63,6 +64,12 @@ const server = http.createServer((req,res)=>{
       await page.locator('.container-detail .recharts-wrapper').waitFor();
       assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth),width);
       assert.equal(await page.getByText('共享网络，无法独立归属',{exact:false}).count(),1);
+      const tr=page.locator('.container-card').filter({hasText:'Transmission fixture'});
+      assert.equal(await tr.getByText('1 MB/s',{exact:true}).count(),1);
+      assert.equal(await tr.getByText('Transmission RPC · 应用传输量',{exact:false}).count(),1);
+      await tr.click();
+      await page.getByText('TR 自身累计传输量',{exact:false}).waitFor();
+      assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth),width);
       if(width===390) {
         await page.screenshot({path:'.qa/container-mobile.png',fullPage:true});
         const download=page.waitForEvent('download');

@@ -47,23 +47,66 @@ function registerMonitor(app, interfaces) {
   });
 
   const dir=process.env.METRICS_DIR || '/metrics';
-  async function snapshot(filename) {
-    const file=path.join(dir,filename);
+  const rpcDir=process.env.TR_METRICS_DIR || '/trmetrics';
+  async function snapshot(filename, root=dir) {
+    const file=path.join(root,filename);
     const st=await fs.stat(file);
     if (!st.isFile() || st.size>8*1024*1024) throw new Error('Invalid metrics file');
     return JSON.parse(await fs.readFile(file,'utf8'));
   }
+  // RPC 与 Docker 统计来自两个只读目录；只合并同名 host 容器的资源指标，
+  // 不将两种流量计数叠加或混用历史。
+  const stale = data => Date.now()/1000-data.time > Math.max(60,data.interval*4);
+  async function rpcSnapshot() {
+    try {
+      const data=await snapshot('latest.json',rpcDir);
+      if (!data || !Number.isFinite(data.time) || !Number.isFinite(data.interval) ||
+          data.row?.source !== 'transmission-rpc' || !/^[0-9a-f]{64}$/.test(data.row.key) ||
+          typeof data.row.name !== 'string') return null;
+      return data;
+    } catch { return null; }
+  }
   app.get('/api/monitor',async (_req,res)=>{
     res.set('Cache-Control','no-store');
-    try {
-      const data=await snapshot('latest.json');
-      res.json({...data,available:true,stale:Date.now()/1000-data.time>Math.max(60,data.interval*4)});
-    } catch { res.json({available:false}); }
+    let docker=null;
+    try { docker=await snapshot('latest.json'); } catch {}
+    const rpc=await rpcSnapshot();
+    if (!docker && !rpc) return res.json({available:false});
+    const data=docker || {time:rpc.time,interval:rpc.interval,timezone:rpc.timezone,host:null,containers:[]};
+    // 时区不相同不混合自然日统计；保留原 Docker 页面。
+    const useRPC=rpc && rpc.timezone===data.timezone;
+    const containers=[...(data.containers||[])];
+    const dockerStale=!docker||stale(docker);
+    if (useRPC) {
+      const row=rpc.row;
+      const match=containers.findIndex(c=>c.name===row.name && c.mode==='host');
+      const original=match>=0?containers[match]:null;
+      const rpcStale=stale(rpc);
+      const state=original?.state || (row.rpcStatus==='available'&&!rpcStale?'running':'unknown');
+      const result={...original,...row,state,mode:original?.mode||'host',
+        networkStatus:'rpc',rpcStale,
+        cpu:dockerStale?null:original?.cpu??null,mem:dockerStale?null:original?.mem??null,
+        memLimit:dockerStale?null:original?.memLimit??null,read:dockerStale?null:original?.read??null,
+        write:dockerStale?null:original?.write??null,
+        rxRate:rpcStale?null:row.rxRate,txRate:rpcStale?null:row.txRate,
+        lifetime:rpcStale?null:row.lifetime};
+      if (match>=0) containers[match]=result;
+      else containers.push({...result,name:row.name+' (RPC)'});
+    }
+    res.json({...data,containers,available:true,stale:dockerStale,dockerAvailable:!!docker,
+      dockerRunningCount:dockerStale?null:(data.containers||[]).filter(c=>c.state==='running').length,
+      ...(useRPC?{rpcTime:rpc.time}:{} )});
   });
   app.get('/api/monitor/history/:key',async(req,res)=>{
     res.set('Cache-Control','no-store');
     if (!/^[0-9a-f]{64}$/.test(req.params.key)) return res.status(400).json({error:'Invalid key'});
     try {
+      const rpc=await rpcSnapshot();
+      if (rpc?.row.key===req.params.key) {
+        const history=await snapshot('history.json',rpcDir);
+        if (history.key!==req.params.key || history.source!=='transmission-rpc') throw new Error('Invalid RPC history');
+        return res.json(history);
+      }
       const data=await snapshot(path.join('history',req.params.key+'.json'));
       res.json(data);
     } catch { res.status(404).json({error:'No history'}); }

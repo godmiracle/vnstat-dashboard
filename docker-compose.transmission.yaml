@@ -1,0 +1,27 @@
+# 可选叠加文件：保留原 Compose、vnstat-monitor 和原有数据。
+services:
+  vnstat-dashboard:
+    volumes:
+      - vnstat-transmission-data:/trmetrics:ro
+  vnstat-transmission:
+    image: ghcr.io/godmiracle/vnstat-dashboard:latest
+    command: ["python3", "-B", "/app/collector/transmission.py"]
+    network_mode: host
+    restart: unless-stopped
+    read_only: true
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    environment:
+      TZ: "${VNSTAT_MONITOR_TZ:-UTC}"
+      MONITOR_INTERVAL: "${VNSTAT_MONITOR_INTERVAL:-15}"
+      MONITOR_RETENTION_DAYS: "${VNSTAT_MONITOR_RETENTION_DAYS:-400}"
+      TR_CONTAINER_NAME: "${TR_CONTAINER_NAME:-transmission}"
+      TR_RPC_PORT: "${TR_RPC_PORT:-9091}"
+      TR_METRICS_DIR: /trmetrics
+      # 如 TR 已启用身份验证，保留认证，并参考 docs/Transmission监控.md 挂载密码文件。
+    volumes:
+      - vnstat-transmission-data:/trmetrics
+volumes:
+  vnstat-transmission-data:

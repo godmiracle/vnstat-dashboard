@@ -27,7 +27,7 @@ const zh = {
   'Data stale':'数据已过期','Running containers':'运行中容器','Host CPU':'宿主机 CPU','Host memory':'宿主机内存',
   'Container traffic includes local and container-to-container traffic; do not add it to physical interface totals.':'容器流量包含局域网及容器间通信，不应与物理网卡流量相加。',
   'Running':'运行中','Stopped':'已停止','Paused':'已暂停','Restarting':'重启中','Removed':'已删除',
-  'Dedicated network':'独立网络','Shared network, not attributable':'共享网络，无法独立归属','No network':'无网络','Network counters unavailable':'网卡计数不可用',
+  'Transmission RPC · application traffic':'Transmission RPC · 应用传输量','RPC authentication required':'RPC 认证失败','RPC unavailable':'RPC 暂不可用','Transmission RPC reports application bytes, not network overhead.':'Transmission RPC 统计应用传输量，不含网络协议开销。','Transmission lifetime total':'TR 自身累计传输量','Data source':'数据来源','Dedicated network':'独立网络','Shared network, not attributable':'共享网络，无法独立归属','No network':'无网络','Network counters unavailable':'网卡计数不可用',
   'Search containers':'搜索容器','Sort by':'排序依据','CPU':'CPU','Memory':'内存','Name':'名称','Status':'状态',
   'Received today':'今日接收','Sent today':'今日发送','Total received':'累计接收','Total sent':'累计发送','Export CSV':'导出 CSV',
   'Disk read (instance)':'磁盘读取（本实例）','Disk write (instance)':'磁盘写入（本实例）','Memory limit':'内存限制',
