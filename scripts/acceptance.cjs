@@ -76,6 +76,24 @@ const server = http.createServer((req,res)=>{
       assert.equal(await page.locator('.container-card').count(),3);
       assert.equal(await page.getByText('Transmission fixture',{exact:true}).count(),1);
       assert.equal(await show.getAttribute('aria-pressed'),'false');
+      const only=page.getByRole('button',{name:'仅显示可统计流量的容器'});
+      await page.getByText('Host fixture',{exact:true}).click();
+      await page.getByText('Host fixture · 流量趋势',{exact:true}).waitFor();
+      await only.click();
+      assert.equal(await page.getByText('Host fixture',{exact:true}).count(),0);
+      assert.equal(await page.locator('.container-detail').count(),0);
+      assert.equal(await page.getByText('Transmission fixture',{exact:true}).count(),1);
+      assert.equal(await page.locator('.container-card').count(),2);
+      if(width===390){
+        const event=page.waitForEvent('download');
+        await page.getByRole('button',{name:'导出 CSV',exact:true}).first().click();
+        const csv=await event;
+        const str=fs.readFileSync(await csv.path(),'utf8');
+        assert.ok(str.includes('Transmission fixture'));
+        assert.ok(!str.includes('Host fixture'));
+      }
+      await only.click();
+      assert.equal(await page.getByText('Host fixture',{exact:true}).count(),1);
       assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth),width);
       await page.getByText('Media fixture with very long container name',{exact:true}).click();
       await page.locator('.container-detail .recharts-wrapper').waitFor();
@@ -115,6 +133,10 @@ const server = http.createServer((req,res)=>{
       await preference.check();
       assert.equal(await page.evaluate(()=>localStorage.getItem('vnstat_show_monitor_components')),'true');
       await preference.uncheck();
+      const filter=settings.getByRole('checkbox',{name:'仅显示可统计流量的容器'});
+      await filter.check();
+      assert.equal(await page.evaluate(()=>localStorage.getItem('vnstat_only_traffic')),'true');
+      await filter.uncheck();
       await settings.getByRole('checkbox',{name:'总计',exact:true}).scrollIntoViewIfNeeded();
       assert.ok(await settings.getByRole('checkbox',{name:'总计',exact:true}).isVisible());
       assert.ok(await settings.getByRole('button',{name:'关闭'}).isVisible());

@@ -65,6 +65,13 @@ function App() {
   useEffect(()=>{
     try { localStorage.setItem('vnstat_show_monitor_components',String(showMonitorComponents)); } catch {}
   },[showMonitorComponents]);
+  const [onlyTraffic,setOnlyTraffic]=useState(()=>{
+    try { return localStorage.getItem('vnstat_only_traffic')==='true'; }
+    catch { return false; }
+  });
+  useEffect(()=>{
+    try { localStorage.setItem('vnstat_only_traffic',String(onlyTraffic)); } catch {}
+  },[onlyTraffic]);
   const [autoRefresh, setAutoRefresh] = useState(() => localStorage.getItem('vnstat_auto_refresh') !== 'false');
   const [refreshIndex, setRefreshIndex] = useState(0);
   const [refreshError, setRefreshError] = useState(false);
@@ -649,9 +656,10 @@ function App() {
           language={language} setLanguage={setLanguage}
           autoRefresh={autoRefresh} setAutoRefresh={setAutoRefresh}
           showMonitorComponents={showMonitorComponents} setShowMonitorComponents={setShowMonitorComponents}
+          onlyTraffic={onlyTraffic} setOnlyTraffic={setOnlyTraffic}
         />
 
-        {mode==='containers' ? <MonitorDashboard refreshToken={refreshIndex} autoRefresh={autoRefresh} showComponents={showMonitorComponents} setShowComponents={setShowMonitorComponents}/> : <>
+        {mode==='containers' ? <MonitorDashboard refreshToken={refreshIndex} autoRefresh={autoRefresh} showComponents={showMonitorComponents} setShowComponents={setShowMonitorComponents} onlyTraffic={onlyTraffic} setOnlyTraffic={setOnlyTraffic}/> : <>
         {/* Tab Navigation */}
         <nav className="dashboard-nav" aria-label={t('Time range')}>
             <div className="tab-bar">

@@ -6,7 +6,7 @@ export default function SettingsModal({
   isOpen, onClose, selected, setSelected, interfaces, ifaceLoading,
   config, setConfig, setDisplaySettings, displaySettings, estimatesEnabled,
   updateGraphSeries, tabs, theme, setTheme, language, setLanguage, autoRefresh,
-  setAutoRefresh, showMonitorComponents, setShowMonitorComponents,
+  setAutoRefresh, showMonitorComponents, setShowMonitorComponents, onlyTraffic, setOnlyTraffic,
 }) {
   const { t } = useLanguage();
   const dialogRef=useRef(null), closeRef=useRef(null), closeAction=useRef(onClose);
@@ -72,6 +72,8 @@ export default function SettingsModal({
             </select>}
           </label>
           <label className="settings-checkbox-row settings-field"><input type="checkbox" checked={showMonitorComponents} onChange={e=>setShowMonitorComponents(e.target.checked)}/>{t('Show monitoring components')}</label>
+          <label className="settings-checkbox-row settings-field"><input type="checkbox" checked={onlyTraffic} onChange={e=>setOnlyTraffic(e.target.checked)}/>{t('Only containers with traffic statistics')}</label>
+          <small className="settings-help-text">{t('Traffic filter keeps RPC and historical data, including zero traffic.')}</small>
           <small className="settings-help-text">{t('Only affects the list; data collection continues.')}</small>
         </section>
         <section className="settings-section">

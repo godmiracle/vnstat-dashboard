@@ -80,3 +80,42 @@ test('monitor services are hidden by default and toggled without hiding the actu
   fireEvent.click(screen.getByRole('button',{name:'关闭',exact:true}));
   expect(screen.getByText('vnstat-transmission',{exact:true})).toBeInTheDocument();
 });
+
+test('traffic filter preserves zero rates, historical data and RPC diagnostics',()=>{
+  const {hasTrafficData}=require('./components/MonitorDashboard');
+  expect(hasTrafficData({networkStatus:'shared',today:null,total:null})).toBe(false);
+  expect(hasTrafficData({networkStatus:'none'})).toBe(false);
+  expect(hasTrafficData({networkStatus:'available',rxRate:0,txRate:0})).toBe(true);
+  expect(hasTrafficData({networkStatus:'stopped',total:{rx:0,tx:0}})).toBe(true);
+  expect(hasTrafficData({source:'transmission-rpc',rpcStatus:'authentication',rpcStale:true})).toBe(true);
+  expect(hasTrafficData({networkStatus:'unavailable',total:{rx:null,tx:null}})).toBe(false);
+});
+test('traffic filter hides Lucky without hiding TR, saves preference and syncs settings',async()=>{
+  const row=(name,key,networkStatus,extra={})=>({name,key,state:'running',mode:'host',networkStatus,...extra});
+  global.fetch=jest.fn(async()=>({ok:true,json:async()=>({available:true,time:Date.now()/1000,timezone:'UTC',containers:[
+    row('lucky-app-1','1','shared'),row('transmission','2','rpc',{source:'transmission-rpc',rpcStatus:'authentication'}),
+    row('zero-container','3','available',{rxRate:0,txRate:0}),
+    row('old-container','4','stopped',{total:{rx:25,tx:0}})
+  ]})}));
+  const view=render(<App/>);
+  fireEvent.click(screen.getByRole('button',{name:'容器监控'}));
+  expect(await screen.findByText('lucky-app-1',{exact:true})).toBeInTheDocument();
+  const toggle=screen.getByRole('button',{name:'仅显示可统计流量的容器'});
+  expect(toggle).toHaveAttribute('aria-pressed','false');
+  fireEvent.click(toggle);
+  expect(screen.queryByText('lucky-app-1',{exact:true})).not.toBeInTheDocument();
+  for(const name of ['transmission','zero-container','old-container'])expect(screen.getByText(name,{exact:true})).toBeInTheDocument();
+  expect(screen.getByText('RPC 认证失败',{exact:false})).toBeInTheDocument();
+  expect(localStorage.getItem('vnstat_only_traffic')).toBe('true');
+  view.unmount();
+  render(<App/>);
+  fireEvent.click(screen.getByRole('button',{name:'容器监控'}));
+  expect(await screen.findByText('transmission',{exact:true})).toBeInTheDocument();
+  expect(screen.queryByText('lucky-app-1',{exact:true})).not.toBeInTheDocument();
+  fireEvent.click(screen.getByRole('button',{name:'设置',exact:true}));
+  const checkbox=screen.getByRole('checkbox',{name:'仅显示可统计流量的容器'});
+  expect(checkbox).toBeChecked();
+  fireEvent.click(checkbox);
+  fireEvent.click(screen.getByRole('button',{name:'关闭',exact:true}));
+  expect(screen.getByText('lucky-app-1',{exact:true})).toBeInTheDocument();
+});
