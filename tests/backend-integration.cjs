@@ -16,7 +16,7 @@ async function run(){
   const sys=path.join(tmp,'sys'), iface=path.join(sys,'eth0');await fs.mkdir(path.join(iface,'statistics'),{recursive:true});
   await fs.writeFile(path.join(iface,'ifindex'),'1');await fs.writeFile(path.join(iface,'statistics','rx_bytes'),'100');await fs.writeFile(path.join(iface,'statistics','tx_bytes'),'200');
   const sock=net.createServer();await new Promise(r=>sock.listen(0,'127.0.0.1',r));const port=sock.address().port;await new Promise(r=>sock.close(r));
-  child=spawn(process.execPath,[path.join(root,'backend/server.js')],{env:{...process.env,PATH:tmp+path.delimiter+process.env.PATH,PORT:String(port),HOST:'127.0.0.1',TZ:'UTC',ALLOWED_INTERFACES:'eth0',METRICS_DIR:tmp,MONITOR_SYS_NET:sys},stdio:['ignore','pipe','pipe']});
+  child=spawn(process.execPath,[path.join(root,'backend/server.js')],{env:{...process.env,PATH:tmp+path.delimiter+process.env.PATH,PORT:String(port),HOST:'127.0.0.1',TZ:'UTC',ALLOWED_INTERFACES:'eth0',METRICS_DIR:tmp,TR_METRICS_DIR:path.join(tmp,'rpc'),MONITOR_SYS_NET:sys},stdio:['ignore','pipe','pipe']});
   let logs='';child.stdout.on('data',b=>logs+=b);child.stderr.on('data',b=>logs+=b);
   const base='http://127.0.0.1:'+port;
   const get=async p=>{const r=await fetch(base+p);return [r.status,await r.json()]};
@@ -27,6 +27,11 @@ async function run(){
   assert.deepEqual(await get('/api/monitor'),[200,{available:false}]);
   await fs.writeFile(path.join(tmp,'latest.json'),JSON.stringify({time:Math.floor(Date.now()/1000),interval:15,containers:[],host:null}));
   assert.equal((await get('/api/monitor'))[1].available,true);
+  const rpc=path.join(tmp,'rpc');await fs.mkdir(rpc);
+  const key='c'.repeat(64),now=Math.floor(Date.now()/1000);
+  await fs.writeFile(path.join(tmp,'latest.json'),JSON.stringify({time:now,interval:15,timezone:'UTC',containers:[{key:'b'.repeat(64),name:'transmission',mode:'host',state:'running',networkStatus:'shared',cpu:3}],host:null}));
+  await fs.writeFile(path.join(rpc,'latest.json'),JSON.stringify({time:now,interval:15,timezone:'UTC',row:{key,name:'transmission',source:'transmission-rpc',rpcStatus:'available',rxRate:12,txRate:34}}));
+  const tr=(await get('/api/monitor'))[1].containers[0];assert.equal(tr.source,'transmission-rpc');assert.equal(tr.cpu,3);assert.equal(tr.rxRate,12);
   await fs.writeFile(path.join(iface,'statistics','rx_bytes'),'1100');await fs.writeFile(path.join(iface,'statistics','tx_bytes'),'2200');
   await new Promise(r=>setTimeout(r,5200));
   let [_,live]=await get('/api/live/eth0');assert.equal(live.available,true);assert.ok(live.rate.rx>0);assert.ok(live.rate.tx>live.rate.rx);

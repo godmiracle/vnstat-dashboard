@@ -42,7 +42,7 @@ jobs:
       - run: npm ci --prefix backend
       - run: node --test tests/monitor.test.cjs
       - run: node tests/backend-integration.cjs
-      - run: python3 -B -m unittest discover -s tests -p test_monitor.py -v
+      - run: python3 -B -m unittest discover -s tests -p "test_*.py" -v
 
   # 每种目标架构在对应的原生 runner 上构建，避免 QEMU 下 npm ci 挂起。
   build-native:
