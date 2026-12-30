@@ -29,6 +29,7 @@ const zh = {
   'Running':'运行中','Stopped':'已停止','Paused':'已暂停','Restarting':'重启中','Removed':'已删除',
   'Transmission RPC · application traffic':'Transmission RPC · 应用传输量','RPC authentication required':'RPC 认证失败','RPC unavailable':'RPC 暂不可用','Transmission RPC reports application bytes, not network overhead.':'Transmission RPC 统计应用传输量，不含网络协议开销。','Transmission lifetime total':'TR 自身累计传输量','Data source':'数据来源','Dedicated network':'独立网络','Shared network, not attributable':'共享网络，无法独立归属','No network':'无网络','Network counters unavailable':'网卡计数不可用',
   'General':'通用设置','Monitoring settings':'监控设置','Opening behavior':'打开方式','Only affects the list; data collection continues.':'仅影响列表显示，不影响采集。',
+  'Only containers with traffic statistics':'仅显示可统计流量的容器','Hidden without traffic statistics':'已隐藏无流量统计容器','Monitoring components enabled':'已启用监控组件显示','No containers match the traffic filter':'没有符合流量筛选的容器','Traffic filter keeps RPC and historical data, including zero traffic.':'保留 RPC 和有历史数据的容器，零流量也不会隐藏。',
   'Show monitoring components':'显示监控组件','Hidden monitoring components':'已隐藏监控组件','Monitoring components visible':'已显示监控组件',
   'Search containers':'搜索容器','Sort by':'排序依据','CPU':'CPU','Memory':'内存','Name':'名称','Status':'状态',
   'Received today':'今日接收','Sent today':'今日发送','Total received':'累计接收','Total sent':'累计发送','Export CSV':'导出 CSV',
